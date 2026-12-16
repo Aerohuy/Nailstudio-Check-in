@@ -589,6 +589,17 @@
           <div class="list-stack" id="guestQueueList"></div>
         </div>
       </div>
+
+      <div class="card" style="margin-top: 1.25rem;">
+        <div class="card__header">
+          <h2 class="card__title">Archived Completed Clients</h2>
+          <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+            <span class="card__meta" id="archiveCountMeta">0 archived</span>
+            <button type="button" class="btn btn--secondary btn--sm" onclick="clearArchive()">Clear Archive</button>
+          </div>
+        </div>
+        <div class="list-stack" id="archiveList"></div>
+      </div>
     </section>
 
     <!-- BACK DESK VIEW (PIN PROTECTED) -->
@@ -669,7 +680,7 @@
         <div class="card">
           <div class="card__header">
             <h2 class="card__title">Active Queue &amp; Checkout Log</h2>
-            <button type="button" class="btn btn--secondary btn--sm" onclick="clearCompletedEntries()">Clear Paid</button>
+            <button type="button" class="btn btn--secondary btn--sm" onclick="clearCompletedEntries()">Archive Paid</button>
           </div>
           <div class="list-stack" id="deskQueueList"></div>
         </div>
@@ -756,6 +767,7 @@
   <script>
     const DESK_PIN = '1234';
     const STORAGE_KEY = 'nail_studio_kiosk_v2';
+    const ARCHIVE_KEY = 'nail_studio_kiosk_archive_v2';
     const CHANNEL_NAME = 'nail_studio_sync_channel_v2';
     const SHEETS_SYNC_URL = ''; // Optional Google Apps Script /exec URL
 
@@ -795,6 +807,7 @@
       channel.onmessage = (event) => {
         if (event.data && event.data.type === 'STATE_UPDATED') {
           renderAll();
+    renderArchive();
           showToast('Queue & logs synced across tabs');
         }
       };
@@ -1128,7 +1141,7 @@
     }
 
     function openCheckoutModal(id) {
-      const entry = loadEntries().find(item => item.id === id);
+      const entry = findEntryEverywhere(id);
       if (!entry) return;
       document.getElementById('checkoutEntryId').value = entry.id;
       document.getElementById('checkoutClientInfo').textContent =
@@ -1167,14 +1180,118 @@
       showToast('Checkout saved');
     }
 
-    function clearCompletedEntries() {
-      const remaining = loadEntries().filter(item => item.status !== 'Checked Out');
-      saveEntries(remaining);
-      showToast('Cleared checked-out entries');
+    function loadArchive() {
+      try {
+        const raw = localStorage.getItem(ARCHIVE_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        return [];
+      }
     }
 
+    function saveArchive(archived) {
+      localStorage.setItem(ARCHIVE_KEY, JSON.stringify(archived));
+      renderArchive();
+    }
+
+    function archiveSingleEntry(id) {
+      const entries = loadEntries();
+      const target = entries.find(item => item.id === id);
+      if (!target) return;
+
+      const remaining = entries.filter(item => item.id !== id);
+      const archivedEntry = {
+        ...target,
+        archivedAt: new Date().toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+      };
+      const nextArchive = [archivedEntry, ...loadArchive()];
+      saveArchive(nextArchive);
+      saveEntries(remaining);
+      showToast(`Archived ${target.name}`);
+    }
+
+    function restoreArchivedEntry(id) {
+      const archived = loadArchive();
+      const target = archived.find(item => item.id === id);
+      if (!target) return;
+
+      const nextArchive = archived.filter(item => item.id !== id);
+      const { archivedAt, ...restored } = target;
+      const entries = [...loadEntries(), restored];
+      saveArchive(nextArchive);
+      saveEntries(entries);
+      showToast(`Restored ${target.name} to log`);
+    }
+
+    function clearArchive() {
+      saveArchive([]);
+      showToast('Archive cleared');
+    }
+
+    function findEntryEverywhere(id) {
+      return loadEntries().find(item => item.id === id) || loadArchive().find(item => item.id === id);
+    }
+
+    function renderArchive() {
+      const listEl = document.getElementById('archiveList');
+      const metaEl = document.getElementById('archiveCountMeta');
+      if (!listEl) return;
+
+      const archived = loadArchive();
+      if (metaEl) {
+        metaEl.textContent = `${archived.length} archived`;
+      }
+
+      if (!archived.length) {
+        listEl.innerHTML = `<p class="card__meta">No archived clients yet. Checked-out clients can be archived here so the main queue stays clean while keeping daily tech &amp; payment history.</p>`;
+        return;
+      }
+
+      listEl.innerHTML = archived.map(item => {
+        const chips = (item.services || [])
+          .map(s => `<span class="service-chip">${escapeHtml(s.name)} ($${s.price})</span>`)
+          .join('');
+        const totalPaid = (Number(item.paidAmount) || 0) + (Number(item.tipAmount) || 0);
+        const techText = item.assignedTech || item.preferredTech || 'Any Available';
+        return `
+          <div class="queue-item" style="background:#faf6f4;">
+            <div class="queue-item__top">
+              <span class="queue-item__name">${escapeHtml(item.name)} ${item.phone ? `• ${escapeHtml(item.phone)}` : ''}</span>
+              <span class="badge badge--paid">Archived</span>
+            </div>
+            <div class="service-chips">
+              <span class="tech-tag">Tech: ${escapeHtml(techText)}</span>
+              ${chips}
+            </div>
+            <div class="queue-item__meta">
+              Paid ${formatMoney(totalPaid)} (${escapeHtml(item.paymentMethod || 'Completed')}) • Archived ${escapeHtml(item.archivedAt || '')}
+            </div>
+            <div class="queue-item__actions">
+              <button type="button" class="btn btn--secondary btn--sm" onclick="printReceipt('${item.id}')">🖨️ Receipt</button>
+              <button type="button" class="btn btn--secondary btn--sm" onclick="restoreArchivedEntry('${item.id}')">Restore</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function clearCompletedEntries() {
+      const entries = loadEntries();
+      const completed = entries.filter(item => item.status === 'Checked Out');
+      if (!completed.length) {
+        showToast('No checked-out clients to archive');
+        return;
+      }
+      const nowLabel = new Date().toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+      const stamped = completed.map(item => ({ ...item, archivedAt: nowLabel }));
+      saveArchive([...stamped, ...loadArchive()]);
+      saveEntries(entries.filter(item => item.status !== 'Checked Out'));
+      showToast(`Archived ${completed.length} completed client${completed.length === 1 ? '' : 's'}`);
+    }
+
+
     function printReceipt(id) {
-      const entry = loadEntries().find(item => item.id === id);
+      const entry = findEntryEverywhere(id);
       if (!entry) return;
 
       const subtotal = entry.paidAmount > 0 ? entry.paidAmount : entry.estimatedTotal;
@@ -1282,6 +1399,7 @@
       }
 
       renderTechDailySummary(entries);
+      renderArchive();
 
       // Desk KPIs
       const totalRev = completedEntries.reduce((s, e) => s + (Number(e.paidAmount) || 0), 0);
@@ -1330,6 +1448,7 @@
                 <button type="button" class="btn btn--secondary btn--sm" onclick="updateStatus('${item.id}', 'Up Next')">Up Next</button>
                 <button type="button" class="btn btn--secondary btn--sm" onclick="updateStatus('${item.id}', 'Chair Ready')">Chair Ready</button>
                 <button type="button" class="btn btn--dark btn--sm" onclick="openCheckoutModal('${item.id}')">Checkout</button>
+                ${item.status === 'Checked Out' ? `<button type="button" class="btn btn--secondary btn--sm" onclick="archiveSingleEntry('${item.id}')">Archive</button>` : ''}
                 <button type="button" class="btn btn--secondary btn--sm" onclick="printReceipt('${item.id}')">🖨️ Receipt</button>
               </div>
             </div>
