@@ -695,7 +695,6 @@
                   <option value="Lyna">Lyna</option>
                   <option value="Jimmy">Jimmy</option>
                   <option value="Tiffany">Tiffany</option>
-                  <option value="Nya">Nya</option>
                   <option value="Priscilla">Priscilla</option>
                 </select>
               </div>
@@ -749,7 +748,6 @@
                   <option value="Lyna">Lyna</option>
                   <option value="Jimmy">Jimmy</option>
                   <option value="Tiffany">Tiffany</option>
-                  <option value="Nya">Nya</option>
                   <option value="Priscilla">Priscilla</option>
                 </select>
               </div>
@@ -859,7 +857,7 @@
     const CHANNEL_NAME = 'nail_studio_sync_channel_v2';
     const SHEETS_SYNC_URL = ''; // Optional Google Apps Script /exec URL
 
-    const PREFERRED_TECHS = ['Any Available', 'Lyna', 'Jimmy', 'Tiffany', 'Nya', 'Priscilla'];
+    const PREFERRED_TECHS = ['Any Available', 'Lyna', 'Jimmy', 'Tiffany', 'Priscilla'];
 
     const SERVICES = [
       { id: 'fill', name: 'Fill / Gel Fill', price: 35 },
@@ -1179,7 +1177,7 @@
     function renderTechDailySummary(entries) {
       const container = document.getElementById('techDailySummary');
       if (!container) return;
-      const techs = ['Lyna', 'Jimmy', 'Tiffany', 'Nya', 'Priscilla'];
+      const techs = ['Lyna', 'Jimmy', 'Tiffany', 'Priscilla'];
 
       const cards = techs.map(tech => {
         const taken = entries.filter(e => (e.assignedTech || (e.preferredTech !== 'Any Available' ? e.preferredTech : '')) === tech);
@@ -1747,7 +1745,6 @@
                     <option value="Lyna" ${item.assignedTech === 'Lyna' ? 'selected' : ''}>Lyna</option>
                     <option value="Jimmy" ${item.assignedTech === 'Jimmy' ? 'selected' : ''}>Jimmy</option>
                     <option value="Tiffany" ${item.assignedTech === 'Tiffany' ? 'selected' : ''}>Tiffany</option>
-                    <option value="Nya" ${item.assignedTech === 'Nya' ? 'selected' : ''}>Nya</option>
                     <option value="Priscilla" ${item.assignedTech === 'Priscilla' ? 'selected' : ''}>Priscilla</option>
                   </select>
                 </label>
@@ -1804,7 +1801,7 @@ function doPost(e) {
 1. Upload this file to your repository root as index.html and enable GitHub Pages.
 2. On the Front iPad: open index.html in Safari and enable Guided Access so walk-ins stay on the check-in screen.
 3. On the Back Desk iPad/Computer: tap "🔒 Back Desk" and enter PIN 1234 (change DESK_PIN in <script> to your preferred PIN).
-4. Preferred nail techs included: Any Available, Lyna, Jimmy, Tiffany, Nya, Priscilla.`
+4. Preferred nail techs included: Any Available, Lyna, Jimmy, Tiffany, Priscilla.`
     };
 
     function selectCodeTab(tab) {
