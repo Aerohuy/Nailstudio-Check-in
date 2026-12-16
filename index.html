@@ -626,6 +626,7 @@
           <div class="card__header">
             <h2 class="card__title">Add Walk-In at Desk</h2>
             <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+              <button type="button" class="btn btn--secondary btn--sm" onclick="hardRefreshDesk()">🔄 Hard Refresh</button>
               <button type="button" class="btn btn--secondary btn--sm" onclick="printDailySummary()">🖨️ Daily Summary</button>
               <button type="button" class="btn btn--secondary btn--sm" onclick="lockDesk()">Lock Desk</button>
             </div>
@@ -1098,6 +1099,30 @@
       deskUnlocked = false;
       switchToGuest();
       showToast('Back Desk locked');
+    }
+
+    async function hardRefreshDesk() {
+      showToast('Hard refreshing & syncing...');
+      try {
+        if (supabaseClient) {
+          const { data, error } = await supabaseClient
+            .from(SUPABASE_TABLE)
+            .select('*')
+            .eq('id', SUPABASE_ROW_ID)
+            .maybeSingle();
+          if (!error && data) {
+            applyRemoteState(data);
+            setSyncStatus('Cloud Synced');
+          }
+        }
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(k => caches.delete(k)));
+        }
+      } catch (e) {}
+      const url = new URL(window.location.href);
+      url.searchParams.set('v', Date.now().toString());
+      window.location.replace(url.toString());
     }
 
     function switchToFiles() {
