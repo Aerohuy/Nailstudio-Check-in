@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nail Studio — Front iPad & Back Desk</title>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
       --cream: #fdf8f4;
@@ -794,11 +795,11 @@
           <button type="button" class="btn btn--dark btn--sm" onclick="copyActiveCode()">Copy Current Snippet</button>
         </div>
         <p class="card__meta" style="margin-bottom:0.9rem;">
-          This single <code>index.html</code> file runs everything standalone using browser storage + live cross-tab BroadcastChannel sync.
-          If you also want two separate iPads or computers across different networks to sync automatically, paste a Google Apps Script Web App URL into <code>SHEETS_SYNC_URL</code>.
+          This <code>index.html</code> works locally out of the box and supports <strong>real-time multi-device sync via Supabase</strong> (Front iPad, Back Desk, and your phone from anywhere).
+          Paste your Supabase Project URL and anon key into <code>SUPABASE_URL</code> and <code>SUPABASE_ANON_KEY</code> near the top of the <code>&lt;script&gt;</code>, and run the SQL snippet below once in Supabase.
         </p>
         <div class="code-tabs">
-          <button type="button" class="nav-btn active" style="color:var(--white)" id="codeTabAppsScript" onclick="selectCodeTab('appsscript')">Google Sheets Sync (Code.gs)</button>
+          <button type="button" class="nav-btn active" style="color:var(--white)" id="codeTabAppsScript" onclick="selectCodeTab('appsscript')">Supabase SQL Setup</button>
           <button type="button" class="nav-btn" style="color:var(--espresso); background:var(--cream)" id="codeTabManifest" onclick="selectCodeTab('readme')">iPad Kiosk Setup Notes</button>
         </div>
         <pre class="code-box" id="codeViewer"></pre>
@@ -870,6 +871,14 @@
     const APPTS_KEY = 'nail_studio_upcoming_appts_v1';
     const CHANNEL_NAME = 'nail_studio_sync_channel_v2';
     const SHEETS_SYNC_URL = ''; // Optional Google Apps Script /exec URL
+
+    // Supabase Cloud Sync Config (Paste your Project URL & anon key from Supabase -> Project Settings -> API)
+    const SUPABASE_URL = 'https://yuhabatwkxqxdtnstzgf.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_QmnXBw7dylxWv1tAADsgLg_gGokh8_0';
+    const SUPABASE_TABLE = 'nail_studio_state';
+    const SUPABASE_ROW_ID = 'main';
+    let supabaseClient = null;
+    let isRemoteSyncing = false;
 
     const PREFERRED_TECHS = ['Any Available', 'Lyna', 'Jimmy', 'Tiffany', 'Priscilla'];
 
@@ -944,6 +953,7 @@
           body: JSON.stringify({ updatedAt: new Date().toISOString(), entries })
         }).catch(() => {});
       }
+      if (!isRemoteSyncing) pushStateToSupabase();
     }
 
     function formatMoney(n) {
@@ -1308,6 +1318,7 @@
       localStorage.setItem(ARCHIVE_KEY, JSON.stringify(archived));
       renderArchive();
       renderCalendarView();
+      if (!isRemoteSyncing) pushStateToSupabase();
     }
 
     function archiveSingleEntry(id) {
@@ -1363,6 +1374,7 @@
         channel.postMessage({ type: 'STATE_UPDATED' });
       }
       renderCalendarView();
+      if (!isRemoteSyncing) pushStateToSupabase();
     }
 
     function formatTimeRange(appt) {
@@ -1793,45 +1805,125 @@
     }
 
     // Code & Sync Tab Helper
+    function setSyncStatus(text) {
+      const el = document.getElementById('syncStatusText');
+      if (el) el.textContent = text;
+    }
+
+    function applyRemoteState(row) {
+      if (!row) return;
+      isRemoteSyncing = true;
+      try {
+        if (Array.isArray(row.entries)) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(row.entries));
+        }
+        if (Array.isArray(row.archive)) {
+          localStorage.setItem(ARCHIVE_KEY, JSON.stringify(row.archive));
+        }
+        if (Array.isArray(row.appts)) {
+          localStorage.setItem(APPTS_KEY, JSON.stringify(row.appts));
+        }
+        renderAll();
+      } finally {
+        isRemoteSyncing = false;
+      }
+    }
+
+    async function pushStateToSupabase() {
+      if (!supabaseClient) return;
+      try {
+        const payload = {
+          id: SUPABASE_ROW_ID,
+          entries: loadEntries(),
+          archive: loadArchive(),
+          appts: loadUpcomingAppts(),
+          updated_at: new Date().toISOString()
+        };
+        const { error } = await supabaseClient
+          .from(SUPABASE_TABLE)
+          .upsert(payload, { onConflict: 'id' });
+        if (error) {
+          setSyncStatus('Supabase Error');
+        } else {
+          setSyncStatus('Cloud Synced');
+        }
+      } catch (err) {
+        setSyncStatus('Offline (Local)');
+      }
+    }
+
+    async function initSupabaseSync() {
+      if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !window.supabase) {
+        setSyncStatus('Local Sync Ready');
+        return;
+      }
+      try {
+        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        setSyncStatus('Connecting...');
+        const { data, error } = await supabaseClient
+          .from(SUPABASE_TABLE)
+          .select('*')
+          .eq('id', SUPABASE_ROW_ID)
+          .maybeSingle();
+
+        if (!error && data) {
+          applyRemoteState(data);
+          setSyncStatus('Cloud Synced');
+        } else if (!error && !data) {
+          await pushStateToSupabase();
+        } else {
+          setSyncStatus('Check Table Setup');
+        }
+
+        supabaseClient
+          .channel('nail_studio_realtime')
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: SUPABASE_TABLE, filter: 'id=eq.' + SUPABASE_ROW_ID },
+            (payload) => {
+              if (payload.new) {
+                applyRemoteState(payload.new);
+                setSyncStatus('Cloud Synced');
+                showToast('Synced live update');
+              }
+            }
+          )
+          .subscribe();
+      } catch (err) {
+        setSyncStatus('Offline (Local)');
+      }
+    }
+
     const SNIPPETS = {
-      appsscript: `// Paste into a Google Sheet -> Extensions -> Apps Script -> Deploy -> Web App
-function doPost(e) {
-  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
-  const payload = JSON.parse(e.postData.contents || '{}');
-  const entries = payload.entries || [];
+      appsscript: `-- Run this once in Supabase -> SQL Editor -> New query
+create table if not exists public.nail_studio_state (
+  id text primary key,
+  entries jsonb not null default '[]'::jsonb,
+  archive jsonb not null default '[]'::jsonb,
+  appts jsonb not null default '[]'::jsonb,
+  updated_at timestamptz not null default now()
+);
 
-  sheet.clearContents();
-  sheet.appendRow([
-    'ID', 'Name', 'Phone', 'Preferred Tech', 'Services',
-    'Status', 'Checked In', 'Service ($)', 'Tip ($)', 'Payment Method', 'Notes'
-  ]);
+-- Seed the single shared row
+insert into public.nail_studio_state (id, entries, archive, appts)
+values ('main', '[]'::jsonb, '[]'::jsonb, '[]'::jsonb)
+on conflict (id) do nothing;
 
-  entries.forEach(item => {
-    const svcNames = (item.services || []).map(s => s.name).join(', ');
-    sheet.appendRow([
-      item.id,
-      item.name,
-      item.phone || '',
-      item.preferredTech || 'Any Available',
-      svcNames,
-      item.status,
-      item.checkedInAt || '',
-      item.paidAmount || item.estimatedTotal || 0,
-      item.tipAmount || 0,
-      item.paymentMethod || '',
-      item.note || ''
-    ]);
-  });
+-- Enable Realtime updates for all devices
+alter publication supabase_realtime add table public.nail_studio_state;
 
-  return ContentService
-    .createTextOutput(JSON.stringify({ ok: true, count: entries.length }))
-    .setMimeType(ContentService.MimeType.JSON);
-}`,
-      readme: `Front iPad & Back Desk Setup Checklist:
-1. Upload this file to your repository root as index.html and enable GitHub Pages.
-2. On the Front iPad: open index.html in Safari and enable Guided Access so walk-ins stay on the check-in screen.
-3. On the Back Desk iPad/Computer: tap "🔒 Back Desk" and enter PIN 1234 (change DESK_PIN in <script> to your preferred PIN).
-4. Preferred nail techs included: Any Available, Lyna, Jimmy, Tiffany, Priscilla.`
+-- Allow read/write with the anon key (for quick kiosk setup)
+alter table public.nail_studio_state enable row level security;
+drop policy if exists "kiosk_read_write" on public.nail_studio_state;
+create policy "kiosk_read_write" on public.nail_studio_state
+  for all using (true) with check (true);`,
+      readme: `Multi-Device Setup (Front iPad + Back Desk + Phone Anywhere):
+1. Create a free project at supabase.com.
+2. Open SQL Editor and run the "Supabase SQL Setup" tab snippet.
+3. Go to Project Settings -> API and copy your Project URL and anon public key.
+4. Paste them into SUPABASE_URL and SUPABASE_ANON_KEY inside index.html.
+5. Re-upload index.html to your host (e.g., GitHub Pages).
+6. Open the same URL on your Front iPad, Back Desk, and phone—changes sync live!`
     };
 
     function selectCodeTab(tab) {
@@ -1859,6 +1951,7 @@ function doPost(e) {
     renderServicePills('guestServicePills', false);
     renderServicePills('deskServicePills', true);
     renderAll();
+    initSupabaseSync();
   </script>
 </body>
 </html>
