@@ -674,6 +674,104 @@
           <div class="list-stack" id="deskQueueList"></div>
         </div>
       </div>
+
+      <div class="card" style="margin-top: 1.25rem;" id="deskArchiveCalPanel">
+        <div class="card__header">
+          <h2 class="card__title">Desk Calendar: Who Techs Took &amp; Upcoming</h2>
+          <span class="card__meta" id="calSelectedDateLabel"></span>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <div class="form-grid" style="margin-bottom:0.85rem;">
+              <div class="field" style="margin-bottom:0;">
+                <label for="calendarDateInput">Select Date</label>
+                <input type="date" id="calendarDateInput" onchange="renderCalendarView()" />
+              </div>
+              <div class="field" style="margin-bottom:0;">
+                <label for="calendarTechFilter">Filter by Nail Tech</label>
+                <select id="calendarTechFilter" onchange="renderCalendarView()">
+                  <option value="ALL">All Nail Techs</option>
+                  <option value="Lyna">Lyna</option>
+                  <option value="Jimmy">Jimmy</option>
+                  <option value="Tiffany">Tiffany</option>
+                  <option value="Nya">Nya</option>
+                  <option value="Priscilla">Priscilla</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="calendarMonthGrid" style="display:grid; grid-template-columns: repeat(6, 1fr); gap:0.35rem; margin-bottom:1.1rem;"></div>
+
+            <div class="card__header" style="margin-top:0.5rem;">
+              <h3 class="card__title" style="font-size:1.3rem;">Clients Taken on Selected Date</h3>
+              <span class="card__meta" id="calTakenCount">0 clients</span>
+            </div>
+            <div class="list-stack" id="calTakenList" style="margin-bottom:1.25rem;"></div>
+
+            <div class="card__header">
+              <h3 class="card__title" style="font-size:1.3rem;">Upcoming Appointments on Selected Date</h3>
+              <span class="card__meta" id="calApptCount">0 upcoming</span>
+            </div>
+            <div class="list-stack" id="calApptList"></div>
+          </div>
+
+          <div>
+            <div class="card__header">
+              <h3 class="card__title" style="font-size:1.3rem;">Schedule Upcoming Appointment</h3>
+              <span class="card__meta">Back Desk Only</span>
+            </div>
+            <form id="upcomingApptForm" onsubmit="handleAddUpcomingAppt(event)">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="apptClientName">Client Name *</label>
+                  <input type="text" id="apptClientName" required placeholder="e.g., Sofia M." />
+                </div>
+                <div class="field">
+                  <label for="apptClientPhone">Phone Number</label>
+                  <input type="tel" id="apptClientPhone" placeholder="(330) 555-0188" />
+                </div>
+              </div>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="apptDate">Date *</label>
+                  <input type="date" id="apptDate" required />
+                </div>
+                <div class="field">
+                  <label for="apptTime">Time *</label>
+                  <input type="time" id="apptTime" required />
+                </div>
+              </div>
+              <div class="field">
+                <label for="apptTech">Nail Tech</label>
+                <select id="apptTech">
+                  <option value="Any Available">Any Available</option>
+                  <option value="Lyna">Lyna</option>
+                  <option value="Jimmy">Jimmy</option>
+                  <option value="Tiffany">Tiffany</option>
+                  <option value="Nya">Nya</option>
+                  <option value="Priscilla">Priscilla</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="apptServicesText">Services / Notes</label>
+                <input type="text" id="apptServicesText" placeholder="e.g., Gel Fullset + Classic Pedicure" />
+              </div>
+              <button type="submit" class="btn btn--primary">Save Upcoming Appointment</button>
+            </form>
+
+            <div class="card__header" style="margin-top:1.5rem;">
+              <h3 class="card__title" style="font-size:1.3rem;">Archived Completed Clients</h3>
+              <div style="display:flex; gap:0.4rem; align-items:center; flex-wrap:wrap;">
+                <input type="search" id="archiveSearchInput" oninput="renderArchive()" placeholder="Search name or tech..." style="padding:0.35rem 0.6rem; border:1px solid #e3c8be; border-radius:6px; font-size:0.82rem;" />
+                <span class="card__meta" id="archiveCountMeta">0 archived</span>
+                <button type="button" class="btn btn--secondary btn--sm" onclick="clearArchive()">Clear Archive</button>
+              </div>
+            </div>
+            <div class="list-stack" id="archiveList"></div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- CODE & SYNC FILES VIEW -->
@@ -1187,7 +1285,9 @@
 
     function saveArchive(archived) {
       localStorage.setItem(ARCHIVE_KEY, JSON.stringify(archived));
-      }
+      renderArchive();
+      renderCalendarView();
+    }
 
     function archiveSingleEntry(id) {
       const entries = loadEntries();
@@ -1241,7 +1341,8 @@
       if (channel) {
         channel.postMessage({ type: 'STATE_UPDATED' });
       }
-      }
+      renderCalendarView();
+    }
 
     function handleAddUpcomingAppt(e) {
       e.preventDefault();
@@ -1594,6 +1695,8 @@
       }
 
       renderTechDailySummary(entries);
+      renderArchive();
+      renderCalendarView();
 
       // Desk KPIs
       const totalRev = completedEntries.reduce((s, e) => s + (Number(e.paidAmount) || 0), 0);
@@ -1710,6 +1813,9 @@ function doPost(e) {
     }
 
     // Initialize
+    const initToday = new Date().toISOString().slice(0, 10);
+    if (document.getElementById('calendarDateInput')) document.getElementById('calendarDateInput').value = initToday;
+    if (document.getElementById('apptDate')) document.getElementById('apptDate').value = initToday;
     renderTechPills('guestTechPills', false);
     renderTechPills('deskTechPills', true);
     renderServicePills('guestServicePills', false);
