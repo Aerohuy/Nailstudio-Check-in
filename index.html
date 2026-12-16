@@ -527,7 +527,6 @@
     <nav class="nav-group">
       <button type="button" class="nav-btn active" id="tabGuest" onclick="switchToGuest()">Front iPad Check-In</button>
       <button type="button" class="nav-btn nav-btn--gold" id="tabDesk" onclick="requestDeskAccess()">🔒 Back Desk</button>
-      <button type="button" class="nav-btn" id="tabArchiveCal" onclick="switchToArchiveCal()">Archive &amp; Calendar</button>
       <button type="button" class="nav-btn" id="tabFiles" onclick="switchToFiles()">Code &amp; Sync</button>
       <span class="sync-pill" title="Live cross-tab & optional Google Sheets sync">
         <span class="sync-dot"></span>
@@ -543,7 +542,7 @@
         <div class="card">
           <div class="card__header">
             <h1 class="card__title">Walk-In Check-In</h1>
-            <span class="card__meta">Tue–Fri 10am–5:30pm • Sat 8am–12pm</span>
+            <span class="card__meta">Mon–Sat 10am–5:30pm</span>
           </div>
 
           <form id="guestForm" onsubmit="handleGuestSubmit(event)">
@@ -588,108 +587,6 @@
             <span class="card__meta" id="guestQueueCount">0 waiting</span>
           </div>
           <div class="list-stack" id="guestQueueList"></div>
-        </div>
-      </div>
-
-        </div>
-      </div>
-    </section>
-
-    <!-- ARCHIVE & CALENDAR VIEW -->
-    <section id="viewArchiveCal" class="view">
-      <div class="grid-2">
-        <div class="card">
-          <div class="card__header">
-            <h2 class="card__title">Calendar: Who Techs Took &amp; Upcoming</h2>
-            <span class="card__meta" id="calSelectedDateLabel"></span>
-          </div>
-
-          <div class="form-grid" style="margin-bottom:0.85rem;">
-            <div class="field" style="margin-bottom:0;">
-              <label for="calendarDateInput">Select Date</label>
-              <input type="date" id="calendarDateInput" onchange="renderCalendarView()" />
-            </div>
-            <div class="field" style="margin-bottom:0;">
-              <label for="calendarTechFilter">Filter by Nail Tech</label>
-              <select id="calendarTechFilter" onchange="renderCalendarView()">
-                <option value="ALL">All Nail Techs</option>
-                <option value="Lyna">Lyna</option>
-                <option value="Jimmy">Jimmy</option>
-                <option value="Tiffany">Tiffany</option>
-                <option value="Nya">Nya</option>
-                <option value="Priscilla">Priscilla</option>
-              </select>
-            </div>
-          </div>
-
-          <div id="calendarMonthGrid" style="display:grid; grid-template-columns: repeat(7, 1fr); gap:0.35rem; margin-bottom:1.1rem;"></div>
-
-          <div class="card__header" style="margin-top:0.5rem;">
-            <h3 class="card__title" style="font-size:1.3rem;">Clients Taken on Selected Date</h3>
-            <span class="card__meta" id="calTakenCount">0 clients</span>
-          </div>
-          <div class="list-stack" id="calTakenList" style="margin-bottom:1.25rem;"></div>
-
-          <div class="card__header">
-            <h3 class="card__title" style="font-size:1.3rem;">Upcoming Appointments on Selected Date</h3>
-            <span class="card__meta" id="calApptCount">0 upcoming</span>
-          </div>
-          <div class="list-stack" id="calApptList"></div>
-        </div>
-
-        <div class="card">
-          <div class="card__header">
-            <h2 class="card__title">Schedule Upcoming Appointment</h2>
-            <span class="card__meta">Shows on Calendar tab</span>
-          </div>
-          <form id="upcomingApptForm" onsubmit="handleAddUpcomingAppt(event)">
-            <div class="form-grid">
-              <div class="field">
-                <label for="apptClientName">Client Name *</label>
-                <input type="text" id="apptClientName" required placeholder="e.g., Sofia M." />
-              </div>
-              <div class="field">
-                <label for="apptClientPhone">Phone Number</label>
-                <input type="tel" id="apptClientPhone" placeholder="(330) 555-0188" />
-              </div>
-            </div>
-            <div class="form-grid">
-              <div class="field">
-                <label for="apptDate">Date *</label>
-                <input type="date" id="apptDate" required />
-              </div>
-              <div class="field">
-                <label for="apptTime">Time *</label>
-                <input type="time" id="apptTime" required />
-              </div>
-            </div>
-            <div class="field">
-              <label for="apptTech">Nail Tech</label>
-              <select id="apptTech">
-                <option value="Any Available">Any Available</option>
-                <option value="Lyna">Lyna</option>
-                <option value="Jimmy">Jimmy</option>
-                <option value="Tiffany">Tiffany</option>
-                <option value="Nya">Nya</option>
-                <option value="Priscilla">Priscilla</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="apptServicesText">Services / Notes</label>
-              <input type="text" id="apptServicesText" placeholder="e.g., Gel Fullset + Classic Pedicure" />
-            </div>
-            <button type="submit" class="btn btn--primary">Save Upcoming Appointment</button>
-          </form>
-
-          <div class="card__header" style="margin-top:1.5rem;">
-            <h2 class="card__title">Archived Completed Clients</h2>
-            <div style="display:flex; gap:0.4rem; align-items:center; flex-wrap:wrap;">
-              <input type="search" id="archiveSearchInput" oninput="renderArchive()" placeholder="Search name or tech..." style="padding:0.35rem 0.6rem; border:1px solid #e3c8be; border-radius:6px; font-size:0.82rem;" />
-              <span class="card__meta" id="archiveCountMeta">0 archived</span>
-              <button type="button" class="btn btn--secondary btn--sm" onclick="clearArchive()">Clear Archive</button>
-            </div>
-          </div>
-          <div class="list-stack" id="archiveList"></div>
         </div>
       </div>
     </section>
@@ -903,8 +800,6 @@
     if (document.getElementById('calendarDateInput')) document.getElementById('calendarDateInput').value = todayStr;
     if (document.getElementById('apptDate')) document.getElementById('apptDate').value = todayStr;
     renderAll();
-    renderArchive();
-    renderCalendarView();
           showToast('Queue & logs synced across tabs');
         }
       };
@@ -1041,13 +936,6 @@
         const el = document.getElementById(id);
         if (el) el.classList.remove('active');
       });
-    }
-
-    function switchToArchiveCal() {
-      setActiveNav('tabArchiveCal');
-      document.getElementById('viewArchiveCal').classList.add('active');
-      renderArchive();
-      renderCalendarView();
     }
 
     function switchToGuest() {
@@ -1299,8 +1187,7 @@
 
     function saveArchive(archived) {
       localStorage.setItem(ARCHIVE_KEY, JSON.stringify(archived));
-      renderArchive();
-    }
+      }
 
     function archiveSingleEntry(id) {
       const entries = loadEntries();
@@ -1354,8 +1241,7 @@
       if (channel) {
         channel.postMessage({ type: 'STATE_UPDATED' });
       }
-      renderCalendarView();
-    }
+      }
 
     function handleAddUpcomingAppt(e) {
       e.preventDefault();
@@ -1440,26 +1326,33 @@
       const allRecords = [...loadEntries(), ...loadArchive()];
       const allAppts = loadUpcomingAppts();
 
-      // Render mini 14-day quick selector strip
+      // Render fixed Mon-Sat week selector strip without changing date/day format
       const baseDate = new Date(selectedDate + 'T12:00:00');
-      const startStrip = new Date(baseDate);
-      startStrip.setDate(startStrip.getDate() - 3);
-      const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const jsDay = baseDate.getDay(); // 0=Sun..6=Sat
+      const diffToMon = jsDay === 0 ? -6 : 1 - jsDay;
+      const mondayDate = new Date(baseDate);
+      mondayDate.setDate(baseDate.getDate() + diffToMon);
+      const monSatLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      gridEl.style.gridTemplateColumns = 'repeat(6, 1fr)';
       let stripHtml = '';
-      for (let i = 0; i < 14; i++) {
-        const d = new Date(startStrip);
-        d.setDate(startStrip.getDate() + i);
-        const iso = d.toISOString().slice(0, 10);
+      for (let i = 0; i < 6; i++) {
+        const d = new Date(mondayDate);
+        d.setDate(mondayDate.getDate() + i);
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        const iso = `${yyyy}-${mm}-${dd}`;
+        const formattedShort = `${mm}/${dd}`;
         const dayCount = allRecords.filter(r => (r.entryDate || todayIso) === iso).length;
         const apptCount = allAppts.filter(a => a.date === iso).length;
         const isSel = iso === selectedDate;
         stripHtml += `
           <button type="button" onclick="document.getElementById('calendarDateInput').value='${iso}'; renderCalendarView();"
-            style="padding:0.4rem 0.25rem; border-radius:6px; border:1px solid ${isSel ? 'var(--rose)' : 'var(--blush)'};
+            style="padding:0.45rem 0.3rem; border-radius:6px; border:1px solid ${isSel ? 'var(--rose)' : 'var(--blush)'};
                    background:${isSel ? 'var(--rose)' : 'var(--cream)'}; color:${isSel ? 'var(--white)' : 'var(--espresso)'};
-                   cursor:pointer; text-align:center; font-size:0.74rem;">
-            <div>${dayNames[d.getDay()]}</div>
-            <strong>${d.getMonth() + 1}/${d.getDate()}</strong>
+                   cursor:pointer; text-align:center; font-size:0.75rem;">
+            <div>${monSatLabels[i]}</div>
+            <strong>${formattedShort}</strong>
             <div style="font-size:0.68rem; opacity:0.85;">${dayCount} taken • ${apptCount} appt</div>
           </button>
         `;
@@ -1701,7 +1594,6 @@
       }
 
       renderTechDailySummary(entries);
-      renderArchive();
 
       // Desk KPIs
       const totalRev = completedEntries.reduce((s, e) => s + (Number(e.paidAmount) || 0), 0);
