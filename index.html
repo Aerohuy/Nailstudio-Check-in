@@ -710,7 +710,17 @@
 
             <div class="card__header">
               <h3 class="card__title" style="font-size:1.3rem;">Upcoming Appointments on Selected Date</h3>
-              <span class="card__meta" id="calApptCount">0 upcoming</span>
+              <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+                <select id="apptListTechFilter" onchange="renderCalendarView()" aria-label="Filter upcoming appointments by technician" style="padding:0.35rem 0.6rem; border:1px solid #e3c8be; border-radius:6px; background:var(--cream); font-size:0.82rem; color:var(--espresso);">
+                  <option value="ALL">All Technicians</option>
+                  <option value="Any Available">Any Available</option>
+                  <option value="Lyna">Lyna</option>
+                  <option value="Jimmy">Jimmy</option>
+                  <option value="Tiffany">Tiffany</option>
+                  <option value="Priscilla">Priscilla</option>
+                </select>
+                <span class="card__meta" id="calApptCount">0 upcoming</span>
+              </div>
             </div>
             <div class="list-stack" id="calApptList"></div>
           </div>
@@ -731,14 +741,18 @@
                   <input type="tel" id="apptClientPhone" placeholder="(330) 555-0188" />
                 </div>
               </div>
+              <div class="field">
+                <label for="apptDate">Date *</label>
+                <input type="date" id="apptDate" required />
+              </div>
               <div class="form-grid">
                 <div class="field">
-                  <label for="apptDate">Date *</label>
-                  <input type="date" id="apptDate" required />
+                  <label for="apptStartTime">Start Time *</label>
+                  <input type="time" id="apptStartTime" required />
                 </div>
                 <div class="field">
-                  <label for="apptTime">Time *</label>
-                  <input type="time" id="apptTime" required />
+                  <label for="apptEndTime">End Time *</label>
+                  <input type="time" id="apptEndTime" required />
                 </div>
               </div>
               <div class="field">
@@ -1351,23 +1365,37 @@
       renderCalendarView();
     }
 
+    function formatTimeRange(appt) {
+      if (appt.startTime && appt.endTime) return `${appt.startTime} - ${appt.endTime}`;
+      if (appt.startTime) return appt.startTime;
+      return appt.time || '';
+    }
+
     function handleAddUpcomingAppt(e) {
       e.preventDefault();
       const name = document.getElementById('apptClientName').value.trim();
       const phone = document.getElementById('apptClientPhone').value.trim();
       const date = document.getElementById('apptDate').value;
-      const time = document.getElementById('apptTime').value;
+      const startTime = document.getElementById('apptStartTime').value;
+      const endTime = document.getElementById('apptEndTime').value;
       const tech = document.getElementById('apptTech').value;
       const servicesText = document.getElementById('apptServicesText').value.trim();
 
-      if (!name || !date || !time) return;
+      if (!name || !date || !startTime || !endTime) return;
+      if (endTime <= startTime) {
+        showToast('End time must be after start time');
+        return;
+      }
 
+      const timeRange = `${startTime} - ${endTime}`;
       const appt = {
         id: 'appt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
         name,
         phone,
         date,
-        time,
+        time: timeRange,
+        startTime,
+        endTime,
         tech,
         servicesText: servicesText || 'Appointment Service'
       };
@@ -1401,7 +1429,7 @@
         assignedTech: target.tech && target.tech !== 'Any Available' ? target.tech : '',
         services: [{ name: target.servicesText || 'Appointment', price: 0 }],
         estimatedTotal: 0,
-        note: `Appt ${target.date} ${target.time}`,
+        note: `Appt ${target.date} ${formatTimeRange(target)}`,
         status: 'Waiting',
         checkedInAt: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
         entryDate: new Date().toISOString().slice(0, 10),
@@ -1500,9 +1528,11 @@
       }
 
       // Upcoming appointments on selected date
+      const apptDropdownVal = document.getElementById('apptListTechFilter')?.value || 'ALL';
       const apptsForDay = allAppts.filter(a => {
         if (a.date !== selectedDate) return false;
         if (selectedTech !== 'ALL' && a.tech !== selectedTech) return false;
+        if (apptDropdownVal !== 'ALL' && (a.tech || 'Any Available') !== apptDropdownVal) return false;
         return true;
       });
 
@@ -1513,7 +1543,7 @@
         apptListEl.innerHTML = apptsForDay.map(a => `
           <div class="queue-item queue-item--next">
             <div class="queue-item__top">
-              <span class="queue-item__name">${escapeHtml(a.time)} • ${escapeHtml(a.name)}</span>
+              <span class="queue-item__name">${escapeHtml(formatTimeRange(a))} • ${escapeHtml(a.name)}</span>
               <span class="tech-tag">Tech: ${escapeHtml(a.tech || 'Any Available')}</span>
             </div>
             <div class="queue-item__meta">${escapeHtml(a.servicesText)}${a.phone ? ` • ${escapeHtml(a.phone)}` : ''}</div>
