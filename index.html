@@ -1234,6 +1234,15 @@
       saveEntries(entries);
     }
 
+    function deleteCustomerFromQueue(id) {
+      const entries = loadEntries();
+      const target = entries.find(item => item.id === id);
+      if (!target) return;
+      const remaining = entries.filter(item => item.id !== id);
+      saveEntries(remaining);
+      showToast(`Removed ${target.name} from queue`);
+    }
+
     function openCheckoutModal(id) {
       const entry = findEntryEverywhere(id);
       if (!entry) return;
@@ -1603,7 +1612,8 @@
           <p class="center">4338 Market Street, Youngstown, OH 44512<br/>(330) 788-1690</p>
           <hr/>
           <div class="row"><span>Client:</span><strong>${escapeHtml(entry.name)}</strong></div>
-          <div class="row"><span>Preferred Tech:</span><strong>${escapeHtml(entry.preferredTech || 'Any Available')}</strong></div>
+          <div class="row"><span>Nail Tech:</span><strong>${escapeHtml(entry.assignedTech || entry.preferredTech || 'Any Available')}</strong></div>
+          ${entry.assignedTech && entry.preferredTech && entry.assignedTech !== entry.preferredTech ? `<div class="row"><span>Requested Tech:</span><span>${escapeHtml(entry.preferredTech)}</span></div>` : ''}
           <div class="row"><span>Checked In:</span><span>${escapeHtml(entry.checkedInAt || '')}</span></div>
           <hr/>
           ${serviceRows}
@@ -1747,6 +1757,7 @@
                 <button type="button" class="btn btn--dark btn--sm" onclick="openCheckoutModal('${item.id}')">Checkout</button>
                 ${item.status === 'Checked Out' ? `<button type="button" class="btn btn--secondary btn--sm" onclick="archiveSingleEntry('${item.id}')">Archive</button>` : ''}
                 <button type="button" class="btn btn--secondary btn--sm" onclick="printReceipt('${item.id}')">🖨️ Receipt</button>
+                <button type="button" class="btn btn--secondary btn--sm" style="border-color:#d38b82; color:#8b261d;" onclick="deleteCustomerFromQueue('${item.id}')">Delete</button>
               </div>
             </div>
           `;
