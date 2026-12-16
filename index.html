@@ -1854,22 +1854,69 @@
       }
     }
 
+    let lastKnownUpdatedAt = '';
+    let supabasePollTimer = null;
+
+    function serializeStateSnapshot(entries, archive, appts) {
+      return JSON.stringify({
+        entries: entries || [],
+        archive: archive || [],
+        appts: appts || []
+      });
+    }
+
+    async function pullStateFromSupabase(notifyOnChange = false) {
+      if (!supabaseClient) return;
+      try {
+        const { data, error } = await supabaseClient
+          .from(SUPABASE_TABLE)
+          .select('*')
+          .eq('id', SUPABASE_ROW_ID)
+          .maybeSingle();
+
+        if (error) {
+          setSyncStatus('Check Table Setup');
+          return;
+        }
+        if (data) {
+          const localSnap = serializeStateSnapshot(loadEntries(), loadArchive(), loadUpcomingAppts());
+          const remoteSnap = serializeStateSnapshot(data.entries, data.archive, data.appts);
+          const changed = remoteSnap !== localSnap;
+          lastKnownUpdatedAt = data.updated_at || lastKnownUpdatedAt;
+          if (changed) {
+            applyRemoteState(data);
+            if (notifyOnChange) {
+              showToast('Synced live update');
+            }
+          }
+          setSyncStatus('Cloud Synced');
+        } else {
+          await pushStateToSupabase();
+        }
+      } catch (err) {
+        setSyncStatus('Offline (Local)');
+      }
+    }
+
     async function pushStateToSupabase() {
       if (!supabaseClient) return;
       try {
+        const nowIso = new Date().toISOString();
         const payload = {
           id: SUPABASE_ROW_ID,
           entries: loadEntries(),
           archive: loadArchive(),
           appts: loadUpcomingAppts(),
-          updated_at: new Date().toISOString()
+          updated_at: nowIso
         };
         const { error } = await supabaseClient
           .from(SUPABASE_TABLE)
           .upsert(payload, { onConflict: 'id' });
         if (error) {
           setSyncStatus('Supabase Error');
+          showToast('Cloud save blocked—check Supabase table & policy');
         } else {
+          lastKnownUpdatedAt = nowIso;
           setSyncStatus('Cloud Synced');
         }
       } catch (err) {
@@ -1885,20 +1932,7 @@
       try {
         supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
         setSyncStatus('Connecting...');
-        const { data, error } = await supabaseClient
-          .from(SUPABASE_TABLE)
-          .select('*')
-          .eq('id', SUPABASE_ROW_ID)
-          .maybeSingle();
-
-        if (!error && data) {
-          applyRemoteState(data);
-          setSyncStatus('Cloud Synced');
-        } else if (!error && !data) {
-          await pushStateToSupabase();
-        } else {
-          setSyncStatus('Check Table Setup');
-        }
+        await pullStateFromSupabase(false);
 
         supabaseClient
           .channel('nail_studio_realtime')
@@ -1907,13 +1941,38 @@
             { event: '*', schema: 'public', table: SUPABASE_TABLE, filter: 'id=eq.' + SUPABASE_ROW_ID },
             (payload) => {
               if (payload.new) {
+                const localSnap = serializeStateSnapshot(loadEntries(), loadArchive(), loadUpcomingAppts());
+                const remoteSnap = serializeStateSnapshot(payload.new.entries, payload.new.archive, payload.new.appts);
+                lastKnownUpdatedAt = payload.new.updated_at || lastKnownUpdatedAt;
                 applyRemoteState(payload.new);
                 setSyncStatus('Cloud Synced');
-                showToast('Synced live update');
+                if (remoteSnap !== localSnap) {
+                  showToast('Synced live update');
+                }
               }
             }
           )
-          .subscribe();
+          .subscribe((status) => {
+            if (status === 'SUBSCRIBED') {
+              setSyncStatus('Cloud Synced');
+            }
+          });
+
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            pullStateFromSupabase(true);
+          }
+        });
+        window.addEventListener('focus', () => {
+          pullStateFromSupabase(true);
+        });
+
+        if (supabasePollTimer) clearInterval(supabasePollTimer);
+        supabasePollTimer = setInterval(() => {
+          if (document.visibilityState === 'visible') {
+            pullStateFromSupabase(true);
+          }
+        }, 6000);
       } catch (err) {
         setSyncStatus('Offline (Local)');
       }
