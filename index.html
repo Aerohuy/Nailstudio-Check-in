@@ -612,6 +612,14 @@
         </div>
       </div>
 
+      <div class="card" style="margin-bottom: 1.25rem;">
+        <div class="card__header">
+          <h2 class="card__title">Today’s Nail Tech Roster &amp; Clients Taken</h2>
+          <span class="card__meta">Shows requested &amp; assigned tech breakdown for today</span>
+        </div>
+        <div id="techDailySummary" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem;"></div>
+      </div>
+
       <div class="grid-2">
         <div class="card">
           <div class="card__header">
@@ -991,6 +999,7 @@
         name,
         phone,
         preferredTech: guestSelectedTech,
+        assignedTech: guestSelectedTech !== 'Any Available' ? guestSelectedTech : '',
         services: chosenServices.map(s => ({ name: s.name, price: s.price })),
         estimatedTotal: estTotal,
         note,
@@ -1028,6 +1037,7 @@
         name,
         phone,
         preferredTech: deskSelectedTech,
+        assignedTech: deskSelectedTech !== 'Any Available' ? deskSelectedTech : '',
         services: chosenServices.length
           ? chosenServices.map(s => ({ name: s.name, price: s.price }))
           : [{ name: 'Walk-In Service', price: 0 }],
@@ -1053,6 +1063,65 @@
     }
 
     // Queue Status & Checkout
+    function assignTech(id, techName) {
+      const entries = loadEntries().map(item => item.id === id ? { ...item, assignedTech: techName } : item);
+      saveEntries(entries);
+      showToast(techName ? `Assigned to ${techName}` : 'Cleared assigned tech');
+    }
+
+    function renderTechDailySummary(entries) {
+      const container = document.getElementById('techDailySummary');
+      if (!container) return;
+      const techs = ['Lyna', 'Jimmy', 'Tiffany', 'Nya', 'Priscilla'];
+
+      const cards = techs.map(tech => {
+        const taken = entries.filter(e => (e.assignedTech || (e.preferredTech !== 'Any Available' ? e.preferredTech : '')) === tech);
+        const completed = taken.filter(e => e.status === 'Checked Out');
+        const rev = completed.reduce((s, e) => s + (Number(e.paidAmount) || 0) + (Number(e.tipAmount) || 0), 0);
+        const clientLines = taken.length
+          ? taken.map(c => {
+              const st = c.status === 'Checked Out' ? '✓ Paid' : c.status;
+              return `<div style="font-size:0.8rem; padding:0.2rem 0; border-bottom:1px dashed #edd7cf;">
+                <strong>${escapeHtml(c.name)}</strong> • <span style="color:var(--mink);">${escapeHtml(st)}</span>
+              </div>`;
+            }).join('')
+          : `<div style="font-size:0.8rem; color:var(--mink); font-style:italic;">No clients yet today</div>`;
+
+        return `
+          <div style="background:var(--cream); border:1px solid var(--blush); border-radius:7px; padding:0.85rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+              <strong style="font-size:1rem; color:var(--espresso);">${escapeHtml(tech)}</strong>
+              <span class="badge badge--waiting">${taken.length} client${taken.length === 1 ? '' : 's'}</span>
+            </div>
+            <div style="font-size:0.78rem; color:var(--mink); margin-bottom:0.45rem;">
+              Paid today: <strong>${formatMoney(rev)}</strong>
+            </div>
+            <div>${clientLines}</div>
+          </div>
+        `;
+      });
+
+      const unassigned = entries.filter(e => !(e.assignedTech || (e.preferredTech !== 'Any Available' ? e.preferredTech : '')));
+      if (unassigned.length) {
+        const unLines = unassigned.map(c =>
+          `<div style="font-size:0.8rem; padding:0.2rem 0; border-bottom:1px dashed #edd7cf;">
+            <strong>${escapeHtml(c.name)}</strong> • <span style="color:var(--mink);">${escapeHtml(c.status)}</span>
+          </div>`
+        ).join('');
+        cards.push(`
+          <div style="background:#fff9eb; border:1px solid #ebd089; border-radius:7px; padding:0.85rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+              <strong style="font-size:1rem; color:var(--espresso);">Unassigned / Any</strong>
+              <span class="badge badge--next">${unassigned.length}</span>
+            </div>
+            <div>${unLines}</div>
+          </div>
+        `);
+      }
+
+      container.innerHTML = cards.join('');
+    }
+
     function updateStatus(id, status) {
       const entries = loadEntries().map(item => item.id === id ? { ...item, status } : item);
       saveEntries(entries);
@@ -1212,6 +1281,8 @@
         }).join('');
       }
 
+      renderTechDailySummary(entries);
+
       // Desk KPIs
       const totalRev = completedEntries.reduce((s, e) => s + (Number(e.paidAmount) || 0), 0);
       const totalTips = completedEntries.reduce((s, e) => s + (Number(e.tipAmount) || 0), 0);
@@ -1239,11 +1310,22 @@
                 <span class="${statusBadgeClass(item.status)}">${escapeHtml(item.status)}</span>
               </div>
               <div class="service-chips">
-                <span class="tech-tag">Tech: ${escapeHtml(item.preferredTech || 'Any Available')}</span>
+                <span class="tech-tag">Req: ${escapeHtml(item.preferredTech || 'Any Available')}${item.assignedTech ? ` • Took: ${escapeHtml(item.assignedTech)}` : ''}</span>
                 ${chips}
               </div>
               <div class="queue-item__meta">In: ${escapeHtml(item.checkedInAt)}${paidLine}${item.note ? ` • "${escapeHtml(item.note)}"` : ''}</div>
               <div class="queue-item__actions">
+                <label style="display:inline-flex; align-items:center; gap:0.3rem; font-size:0.76rem; color:var(--mink);">
+                  <span>Took Client:</span>
+                  <select onchange="assignTech('${item.id}', this.value)" style="padding:0.35rem 0.45rem; border-radius:5px; border:1px solid #d9b8ad; background:var(--white); font-size:0.78rem;">
+                    <option value="" ${!item.assignedTech ? 'selected' : ''}>-- Select Tech --</option>
+                    <option value="Lyna" ${item.assignedTech === 'Lyna' ? 'selected' : ''}>Lyna</option>
+                    <option value="Jimmy" ${item.assignedTech === 'Jimmy' ? 'selected' : ''}>Jimmy</option>
+                    <option value="Tiffany" ${item.assignedTech === 'Tiffany' ? 'selected' : ''}>Tiffany</option>
+                    <option value="Nya" ${item.assignedTech === 'Nya' ? 'selected' : ''}>Nya</option>
+                    <option value="Priscilla" ${item.assignedTech === 'Priscilla' ? 'selected' : ''}>Priscilla</option>
+                  </select>
+                </label>
                 <button type="button" class="btn btn--secondary btn--sm" onclick="updateStatus('${item.id}', 'Waiting')">Waiting</button>
                 <button type="button" class="btn btn--secondary btn--sm" onclick="updateStatus('${item.id}', 'Up Next')">Up Next</button>
                 <button type="button" class="btn btn--secondary btn--sm" onclick="updateStatus('${item.id}', 'Chair Ready')">Chair Ready</button>
