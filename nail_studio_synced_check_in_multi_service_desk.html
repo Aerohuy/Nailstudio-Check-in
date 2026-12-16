@@ -1,0 +1,1516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nail Studio — Check-In, Appointments & Front Desk</title>
+
+  <!-- Fonts matching the studio brand -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            cream: '#fdf8f4',
+            blush: '#f2d9d0',
+            rose: '#c9857a',
+            roseDark: '#a3665c',
+            mink: '#7a5c58',
+            espresso: '#2a1a18',
+            gold: '#c9a96e',
+            goldLight: '#e8d4a8',
+          },
+          fontFamily: {
+            display: ['"Cormorant Garamond"', 'Georgia', 'serif'],
+            body: ['Jost', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Jost', sans-serif;
+      background-color: #fdf8f4;
+      color: #2a1a18;
+      overflow-x: hidden;
+    }
+
+    h1, h2, h3, .font-display {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+    }
+
+    /* Print Styling: hides UI and prints only the active receipt or daily summary */
+    #printSheet {
+      display: none;
+    }
+
+    @media print {
+      body * {
+        visibility: hidden !important;
+      }
+      #printSheet,
+      #printSheet * {
+        visibility: visible !important;
+      }
+      #printSheet {
+        display: block !important;
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        background: #ffffff;
+        color: #000000;
+        padding: 16px;
+        font-family: Arial, Helvetica, sans-serif;
+      }
+    }
+  </style>
+</head>
+<body class="bg-cream text-espresso antialiased selection:bg-blush selection:text-espresso min-h-screen flex flex-col">
+
+  <!-- COMPACT HEADER -->
+  <header class="sticky top-0 z-40 bg-cream/95 backdrop-blur-md border-b border-blush/80">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <span class="text-2xl sm:text-3xl font-display tracking-wide text-espresso">Nail Studio</span>
+        <span id="syncStatusBadge" class="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-widest px-2.5 py-1 rounded-full bg-blush/70 text-mink">
+          <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+          <span id="syncText">Connecting…</span>
+        </span>
+      </div>
+
+      <div class="hidden md:flex items-center gap-4 text-xs text-mink font-light">
+        <span>4338 Market St, Youngstown</span>
+        <span>•</span>
+        <span>Tue–Fri 10a–5:30p | Sat 8a–12p</span>
+        <span>•</span>
+        <a href="tel:+13307881690" class="text-espresso font-normal hover:text-rose transition">📞 (330) 788-1690</a>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <a href="tel:+13307881690" class="md:hidden px-3 py-2 rounded-lg border border-blush text-xs text-mink">
+          📞 Call
+        </a>
+        <button
+          id="deskModeToggleBtn"
+          type="button"
+          class="px-3.5 py-2 rounded-lg text-xs uppercase tracking-widest font-medium border border-rose text-rose hover:bg-rose hover:text-white transition cursor-pointer"
+        >
+          🔒 Desk Mode
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- TOAST BANNER (replaces browser alert/confirm) -->
+  <div id="toastBanner" class="fixed bottom-5 right-5 z-50 hidden max-w-sm bg-espresso text-cream px-4 py-3.5 rounded-xl shadow-xl border border-gold/30 transition-all">
+    <div class="flex items-start justify-between gap-3">
+      <p id="toastMessage" class="text-sm font-light leading-snug"></p>
+      <button type="button" id="toastClose" class="text-goldLight hover:text-white text-sm cursor-pointer">✕</button>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       VIEW 1: FRONT IPAD / GUEST MODE (Opens straight into Check-In & Queue)
+       ===================================================================== -->
+  <main id="guestView" class="flex-1 py-6 sm:py-10">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
+
+      <!-- LEFT: WALK-IN CHECK-IN & APPOINTMENT LOGGER -->
+      <div class="lg:col-span-7 bg-white rounded-2xl shadow-lg shadow-espresso/5 border border-blush p-5 sm:p-7">
+        <!-- Mode Tabs -->
+        <div class="grid grid-cols-2 gap-2 p-1 bg-cream rounded-xl border border-blush mb-5" role="tablist">
+          <button
+            type="button"
+            id="tabWalkinBtn"
+            data-mode="walkin"
+            class="mode-tab py-2.5 px-3 rounded-lg text-xs uppercase tracking-widest font-medium bg-rose text-white transition cursor-pointer"
+          >
+            Walk-In Check-In
+          </button>
+          <button
+            type="button"
+            id="tabApptBtn"
+            data-mode="appointment"
+            class="mode-tab py-2.5 px-3 rounded-lg text-xs uppercase tracking-widest font-medium text-mink hover:text-espresso transition cursor-pointer"
+          >
+            Log Appointment
+          </button>
+        </div>
+
+        <form id="guestCheckinForm" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label for="guestName" class="block text-xs uppercase tracking-wider text-mink mb-1">Client Name *</label>
+              <input
+                type="text"
+                id="guestName"
+                required
+                placeholder="e.g., Maya Lin"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-cream border border-blush text-espresso text-sm focus:outline-none focus:border-rose"
+              />
+            </div>
+            <div>
+              <label for="guestPhone" class="block text-xs uppercase tracking-wider text-mink mb-1">Phone Number <span class="normal-case text-mink/70">(optional)</span></label>
+              <input
+                type="tel"
+                id="guestPhone"
+                placeholder="(330) 555-0148"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-cream border border-blush text-espresso text-sm focus:outline-none focus:border-rose"
+              />
+            </div>
+          </div>
+
+          <!-- Appointment Date & Time (Shown only on Log Appointment tab) -->
+          <div id="apptDateTimeRow" class="hidden grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label for="guestApptDate" class="block text-xs uppercase tracking-wider text-mink mb-1">Appointment Date *</label>
+              <input
+                type="date"
+                id="guestApptDate"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-cream border border-blush text-espresso text-sm focus:outline-none focus:border-rose"
+              />
+            </div>
+            <div>
+              <label for="guestApptTime" class="block text-xs uppercase tracking-wider text-mink mb-1">Preferred Time *</label>
+              <input
+                type="time"
+                id="guestApptTime"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-cream border border-blush text-espresso text-sm focus:outline-none focus:border-rose"
+              />
+            </div>
+          </div>
+
+          <!-- MULTI-SERVICE TAP-TO-TOGGLE GRID -->
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <label class="block text-xs uppercase tracking-wider text-mink">Select Services * <span class="normal-case text-mink/70">(tap one or more)</span></label>
+              <div class="flex items-center gap-2 text-xs">
+                <span id="guestServiceSummary" class="font-medium text-espresso bg-cream px-2.5 py-1 rounded-lg border border-blush">
+                  0 selected • Est. $0.00
+                </span>
+                <button type="button" id="guestClearServicesBtn" class="hidden text-rose hover:text-roseDark underline cursor-pointer">
+                  Clear
+                </button>
+              </div>
+            </div>
+
+            <div id="guestServiceGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-64 overflow-y-auto p-1">
+              <!-- Populated dynamically from SERVICES_MENU -->
+            </div>
+          </div>
+
+          <div>
+            <label for="guestNote" class="block text-xs uppercase tracking-wider text-mink mb-1">Message / Notes for Studio</label>
+            <textarea
+              id="guestNote"
+              rows="2"
+              placeholder="French tip, nail repair, preferred tech, or arrival message…"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-cream border border-blush text-espresso text-sm focus:outline-none focus:border-rose"
+            ></textarea>
+          </div>
+
+          <div class="pt-1 flex flex-col sm:flex-row gap-2.5">
+            <button
+              type="submit"
+              id="guestSubmitBtn"
+              class="flex-1 py-3.5 px-6 rounded-xl bg-rose hover:bg-roseDark text-white text-xs uppercase tracking-widest font-medium transition shadow-md shadow-rose/20 cursor-pointer"
+            >
+              Check In Now
+            </button>
+            <a
+              href="tel:+13307881690"
+              class="py-3.5 px-5 rounded-xl border border-blush hover:border-rose text-mink hover:text-espresso text-xs uppercase tracking-widest text-center transition"
+            >
+              Call (330) 788-1690
+            </a>
+          </div>
+        </form>
+
+        <!-- Instant Guest Confirmation Banner -->
+        <div id="guestConfirmationBox" class="hidden mt-5 p-4 rounded-xl bg-cream border border-gold/60">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <p class="text-xs uppercase tracking-widest text-rose font-medium">Synced to Front Desk ✓</p>
+              <p id="guestConfirmationText" class="text-sm text-espresso mt-1"></p>
+            </div>
+            <button type="button" id="dismissConfirmBtn" class="text-xs text-mink hover:text-espresso underline cursor-pointer">Done</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT: LIVE PUBLIC WAITING QUEUE -->
+      <div class="lg:col-span-5 bg-white rounded-2xl shadow-lg shadow-espresso/5 border border-blush p-5 sm:p-7">
+        <div class="flex items-center justify-between gap-2 mb-4">
+          <div>
+            <p class="text-xs uppercase tracking-[0.22em] text-rose mb-0.5">Live Lobby Board</p>
+            <h2 class="text-2xl sm:text-3xl font-display text-espresso">Waiting Queue</h2>
+          </div>
+          <span id="queueCountPill" class="px-3 py-1 rounded-full bg-cream border border-blush text-xs font-medium text-mink">
+            0 Waiting
+          </span>
+        </div>
+
+        <p class="text-xs font-light text-mink mb-4 leading-relaxed">
+          Checked-in walk-ins appear here automatically. Watch for your status to change to <strong class="font-medium text-emerald-700">Chair Ready</strong>.
+        </p>
+
+        <ul id="publicQueueList" class="space-y-3 max-h-[500px] overflow-y-auto pr-1">
+          <li class="p-4 rounded-xl bg-cream border border-blush/80 text-sm text-mink font-light text-center">
+            No guests currently waiting. Walk-ins welcome!
+          </li>
+        </ul>
+      </div>
+    </div>
+  </main>
+
+  <!-- =====================================================================
+       VIEW 2: BACK DESK MODE (PIN-Protected — Default PIN: 1234)
+       ===================================================================== -->
+  <section id="deskView" class="hidden flex-1 py-6 sm:py-10 bg-cream">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 space-y-6">
+
+      <!-- Desk Header Bar -->
+      <div class="bg-espresso text-cream rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg">
+        <div>
+          <div class="flex items-center gap-2.5">
+            <span class="px-2.5 py-0.5 rounded-full bg-gold/20 text-gold text-[11px] uppercase tracking-widest">Back Desk Unlocked</span>
+            <span class="text-xs text-cream/60">PIN: 1234</span>
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-display mt-1">Synced Queue, Appointments &amp; Checkout</h1>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            id="printDailySummaryBtn"
+            class="px-4 py-2.5 rounded-xl bg-gold text-espresso hover:bg-goldLight text-xs uppercase tracking-widest font-medium transition cursor-pointer"
+          >
+            🖨️ Daily Summary
+          </button>
+          <button
+            type="button"
+            id="lockDeskBtn"
+            class="px-4 py-2.5 rounded-xl border border-cream/30 hover:border-white text-cream text-xs uppercase tracking-widest transition cursor-pointer"
+          >
+            Lock / Back to Guest View
+          </button>
+        </div>
+      </div>
+
+      <!-- Daily KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div class="bg-white p-4 rounded-2xl border border-blush">
+          <p class="text-[11px] uppercase tracking-widest text-mink">Active Queue</p>
+          <p id="statActiveCount" class="text-3xl font-display text-espresso mt-1">0</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-blush">
+          <p class="text-[11px] uppercase tracking-widest text-mink">Today's Appointments</p>
+          <p id="statApptCount" class="text-3xl font-display text-espresso mt-1">0</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-blush">
+          <p class="text-[11px] uppercase tracking-widest text-mink">Today's Tips</p>
+          <p id="statTipsTotal" class="text-3xl font-display text-rose mt-1">$0.00</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-blush">
+          <p class="text-[11px] uppercase tracking-widest text-mink">Collected Revenue</p>
+          <p id="statRevenueTotal" class="text-3xl font-display text-espresso mt-1">$0.00</p>
+        </div>
+      </div>
+
+      <!-- Quick Staff Entry (Supports Multi-Service Selection) -->
+      <div class="bg-white rounded-2xl border border-blush p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-xl font-display text-espresso">Quick Staff Entry (Walk-In or Phone Appointment)</h2>
+          <span id="deskServiceSummary" class="text-xs font-medium text-espresso bg-cream px-2.5 py-1 rounded-lg border border-blush">
+            0 services • Est. $0.00
+          </span>
+        </div>
+
+        <form id="deskQuickAddForm" class="space-y-3.5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <select id="deskEntryType" class="px-3 py-2.5 rounded-xl bg-cream border border-blush text-sm">
+              <option value="walkin">Walk-In</option>
+              <option value="appointment">Appointment</option>
+            </select>
+            <input type="text" id="deskClientName" required placeholder="Client Name *" class="px-3 py-2.5 rounded-xl bg-cream border border-blush text-sm" />
+            <input type="tel" id="deskClientPhone" placeholder="Phone Number" class="px-3 py-2.5 rounded-xl bg-cream border border-blush text-sm" />
+            <input type="datetime-local" id="deskApptDateTime" class="px-3 py-2.5 rounded-xl bg-cream border border-blush text-sm" />
+            <input type="text" id="deskClientNote" placeholder="Notes (optional)" class="px-3 py-2.5 rounded-xl bg-cream border border-blush text-sm" />
+          </div>
+
+          <!-- Multi-Service Pills for Desk Quick Add -->
+          <div id="deskServiceGrid" class="flex flex-wrap gap-1.5">
+            <!-- Populated dynamically from SERVICES_MENU -->
+          </div>
+
+          <div class="flex justify-end">
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-rose hover:bg-roseDark text-white text-xs uppercase tracking-widest font-medium cursor-pointer">
+              + Add to Studio Log
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Filter Tabs & Live Synced Records -->
+      <div class="bg-white rounded-2xl border border-blush p-5 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 pb-4 border-b border-blush">
+          <div class="flex flex-wrap gap-2">
+            <button type="button" data-filter="active" class="desk-filter-btn px-3.5 py-2 rounded-lg text-xs uppercase tracking-widest bg-espresso text-cream cursor-pointer">
+              Active &amp; Upcoming
+            </button>
+            <button type="button" data-filter="checkedout" class="desk-filter-btn px-3.5 py-2 rounded-lg text-xs uppercase tracking-widest bg-cream text-mink border border-blush cursor-pointer">
+              Checked Out / Paid
+            </button>
+            <button type="button" data-filter="all" class="desk-filter-btn px-3.5 py-2 rounded-lg text-xs uppercase tracking-widest bg-cream text-mink border border-blush cursor-pointer">
+              All Records
+            </button>
+          </div>
+          <p class="text-xs text-mink font-light">Synced live across front &amp; back devices</p>
+        </div>
+
+        <div id="deskRecordsList" class="space-y-3.5">
+          <p class="text-sm text-mink font-light text-center py-6">Loading studio records…</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       MODAL 1: DESK PIN UNLOCK MODAL
+       ===================================================================== -->
+  <div id="pinModal" class="fixed inset-0 z-50 hidden bg-espresso/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-blush">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-2xl font-display text-espresso">Back Desk Access</h3>
+        <button type="button" id="closePinModalBtn" class="text-mink hover:text-espresso text-lg cursor-pointer">✕</button>
+      </div>
+      <p class="text-xs text-mink font-light leading-relaxed mb-4">
+        Enter staff PIN to manage the queue, log checkouts, and print receipts. (Default PIN: <strong class="font-medium text-espresso">1234</strong>)
+      </p>
+      <form id="pinForm" class="space-y-4">
+        <input
+          type="password"
+          id="pinInput"
+          inputmode="numeric"
+          maxlength="8"
+          required
+          placeholder="••••"
+          class="w-full px-4 py-3 rounded-xl bg-cream border border-blush text-center text-lg tracking-[0.35em] focus:outline-none focus:border-rose"
+        />
+        <p id="pinErrorMsg" class="hidden text-xs text-red-600 text-center">Incorrect PIN. Try 1234.</p>
+        <button type="submit" class="w-full py-3 rounded-xl bg-rose hover:bg-roseDark text-white text-xs uppercase tracking-widest font-medium cursor-pointer">
+          Unlock Desk
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 2: CHECKOUT & PAYMENT MODAL (Multi-Service Breakdown + Receipt)
+       ===================================================================== -->
+  <div id="checkoutModal" class="fixed inset-0 z-50 hidden bg-espresso/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-blush max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-2xl font-display text-espresso">Checkout &amp; Payment</h3>
+        <button type="button" id="closeCheckoutModalBtn" class="text-mink hover:text-espresso text-lg cursor-pointer">✕</button>
+      </div>
+
+      <div id="checkoutClientBanner" class="text-xs text-mink bg-cream p-3 rounded-xl border border-blush mb-4 space-y-1.5"></div>
+
+      <form id="checkoutForm" class="space-y-4">
+        <input type="hidden" id="checkoutDocId" />
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="checkoutAmount" class="block text-xs uppercase tracking-wider text-mink mb-1">Service Subtotal ($)</label>
+            <input
+              type="number"
+              id="checkoutAmount"
+              min="0"
+              step="0.01"
+              required
+              placeholder="0.00"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-cream border border-blush text-sm focus:outline-none focus:border-rose"
+            />
+          </div>
+          <div>
+            <label for="checkoutTip" class="block text-xs uppercase tracking-wider text-mink mb-1">Tip ($)</label>
+            <input
+              type="number"
+              id="checkoutTip"
+              min="0"
+              step="0.01"
+              placeholder="0.00"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-cream border border-blush text-sm focus:outline-none focus:border-rose"
+            />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="checkoutPaymentMethod" class="block text-xs uppercase tracking-wider text-mink mb-1">Payment Method</label>
+            <select id="checkoutPaymentMethod" class="w-full px-3.5 py-2.5 rounded-xl bg-cream border border-blush text-sm focus:outline-none focus:border-rose">
+              <option value="Cash">Cash</option>
+              <option value="Card">Card</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div>
+            <label for="checkoutStatusSelect" class="block text-xs uppercase tracking-wider text-mink mb-1">Visit Status</label>
+            <select id="checkoutStatusSelect" class="w-full px-3.5 py-2.5 rounded-xl bg-cream border border-blush text-sm focus:outline-none focus:border-rose">
+              <option value="Checked Out">Checked Out (Paid)</option>
+              <option value="Chair Ready">Chair Ready</option>
+              <option value="Waiting">Waiting</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label for="checkoutNotes" class="block text-xs uppercase tracking-wider text-mink mb-1">Receipt / Service Notes</label>
+          <input
+            type="text"
+            id="checkoutNotes"
+            placeholder="Optional notes printed on receipt"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-cream border border-blush text-sm focus:outline-none focus:border-rose"
+          />
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-espresso text-cream flex items-center justify-between">
+          <span class="text-xs uppercase tracking-widest text-goldLight">Grand Total</span>
+          <span id="checkoutLiveTotal" class="text-2xl font-display text-gold">$0.00</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+          <button type="submit" class="py-3 px-4 rounded-xl bg-rose hover:bg-roseDark text-white text-xs uppercase tracking-widest font-medium cursor-pointer">
+            Save Checkout
+          </button>
+          <button type="button" id="saveAndPrintBtn" class="py-3 px-4 rounded-xl bg-espresso hover:bg-mink text-goldLight text-xs uppercase tracking-widest font-medium cursor-pointer">
+            🖨️ Save &amp; Print Receipt
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       PRINTABLE RECEIPT / DAILY SUMMARY CONTAINER (@media print only)
+       ===================================================================== -->
+  <div id="printSheet" aria-hidden="true"></div>
+
+  <!-- =====================================================================
+       APPLICATION LOGIC + FIREBASE REAL-TIME SYNC + BROADCAST/LOCAL FALLBACK
+       ===================================================================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      addDoc,
+      updateDoc,
+      deleteDoc,
+      doc,
+      onSnapshot
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // CONFIGURATION: Change the Back Desk PIN here anytime
+    // =========================================================================
+    const DESK_PIN = "1234";
+    const LOCAL_FALLBACK_KEY = "nail_studio_synced_v2";
+    const CHANNEL_NAME = "nail_studio_realtime_channel";
+
+    // Complete Studio Services Menu with Base Prices
+    const SERVICES_MENU = [
+      { id: "fill-gel", name: "Fill / Gel Fill", price: 35 },
+      { id: "fill-color", name: "Color Acrylic Fill", price: 40 },
+      { id: "fill-toes", name: "Fill on Toes", price: 50 },
+      { id: "fullset-gel", name: "Fullset / Gel Fullset", price: 45 },
+      { id: "fullset-color", name: "Color Acrylic Fullset", price: 50 },
+      { id: "fullset-toes", name: "Fullset on Toes", price: 60 },
+      { id: "pedi-basic", name: "Basic Pedicure", price: 30 },
+      { id: "pedi-classic", name: "Classic Pedicure", price: 40 },
+      { id: "pedi-gel", name: "Gel Pedicure", price: 65 },
+      { id: "pedi-deluxe", name: "Deluxe Pedicure", price: 80 },
+      { id: "pedi-mens", name: "Gentlemen's Pedicure", price: 45 },
+      { id: "pedi-kids", name: "Kids Pedicure", price: 30 },
+      { id: "dip-powder", name: "Dip Powder", price: 45 },
+      { id: "ombre", name: "Ombré", price: 65 },
+      { id: "gel-polish", name: "Gel Polish", price: 30 },
+      { id: "polish-change", name: "Polish Change", price: 30 },
+      { id: "french-polish", name: "French Polish", price: 10 },
+      { id: "paraffin-wax", name: "Paraffin Wax", price: 10 },
+      { id: "nail-repair", name: "Nail Repair", price: 5 },
+    ];
+
+    // Application State
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let useCloudSync = false;
+    let allEntries = [];
+    let currentGuestMode = "walkin";
+    let currentDeskFilter = "active";
+    let isDeskUnlocked = false;
+
+    // Selected service IDs for Guest Form and Desk Quick Add Form
+    let guestSelectedIds = new Set();
+    let deskSelectedIds = new Set();
+
+    const appId = typeof __app_id !== "undefined" ? __app_id : "nail-studio-youngstown";
+    const syncChannel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(CHANNEL_NAME) : null;
+
+    // DOM References
+    const syncDot = document.getElementById("syncDot");
+    const syncText = document.getElementById("syncText");
+    const guestView = document.getElementById("guestView");
+    const deskView = document.getElementById("deskView");
+    const deskModeToggleBtn = document.getElementById("deskModeToggleBtn");
+    const lockDeskBtn = document.getElementById("lockDeskBtn");
+
+    // Toast Helper (replaces alert/confirm)
+    let toastTimer = null;
+    function showToast(msg) {
+      const banner = document.getElementById("toastBanner");
+      document.getElementById("toastMessage").textContent = msg;
+      banner.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => banner.classList.add("hidden"), 4500);
+    }
+    document.getElementById("toastClose").addEventListener("click", () => {
+      document.getElementById("toastBanner").classList.add("hidden");
+    });
+
+    // Formatting Helpers
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function formatMoney(val) {
+      return `$${(Number(val) || 0).toFixed(2)}`;
+    }
+
+    function getTodayDateString() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, "0");
+      const d = String(now.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+
+    // Set minimum date on appointment picker
+    const guestApptDateInput = document.getElementById("guestApptDate");
+    if (guestApptDateInput) {
+      guestApptDateInput.min = getTodayDateString();
+    }
+
+    // =========================================================================
+    // MULTI-SERVICE SELECTION UI & HELPERS
+    // =========================================================================
+    function getSelectedServiceObjects(idSet) {
+      return SERVICES_MENU.filter((svc) => idSet.has(svc.id));
+    }
+
+    function calculateServicesSubtotal(servicesList) {
+      return (servicesList || []).reduce((sum, svc) => sum + (Number(svc.price) || 0), 0);
+    }
+
+    function normalizeEntryServices(entry) {
+      if (Array.isArray(entry.services) && entry.services.length > 0) {
+        return entry.services;
+      }
+      if (entry.service) {
+        return [{ name: entry.service, price: Number(entry.amount) || 0 }];
+      }
+      return [];
+    }
+
+    function renderGuestServiceGrid() {
+      const grid = document.getElementById("guestServiceGrid");
+      const summaryEl = document.getElementById("guestServiceSummary");
+      const clearBtn = document.getElementById("guestClearServicesBtn");
+
+      grid.innerHTML = SERVICES_MENU.map((svc) => {
+        const selected = guestSelectedIds.has(svc.id);
+        return `
+          <button
+            type="button"
+            data-guest-svc-id="${svc.id}"
+            aria-pressed="${selected}"
+            class="text-left p-2.5 rounded-xl border transition cursor-pointer flex flex-col justify-between gap-1 ${
+              selected
+                ? "bg-rose text-white border-rose shadow-sm"
+                : "bg-cream hover:bg-blush/50 text-espresso border-blush"
+            }"
+          >
+            <span class="text-xs font-medium leading-snug">${escapeHtml(svc.name)}</span>
+            <span class="text-[11px] ${selected ? "text-cream/90" : "text-mink"}">
+              ${selected ? "✓ " : ""}$${svc.price}+
+            </span>
+          </button>
+        `;
+      }).join("");
+
+      const chosen = getSelectedServiceObjects(guestSelectedIds);
+      const estTotal = calculateServicesSubtotal(chosen);
+      summaryEl.textContent = `${chosen.length} selected • Est. ${formatMoney(estTotal)}`;
+      clearBtn.classList.toggle("hidden", chosen.length === 0);
+
+      grid.querySelectorAll("[data-guest-svc-id]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.dataset.guestSvcId;
+          if (guestSelectedIds.has(id)) guestSelectedIds.delete(id);
+          else guestSelectedIds.add(id);
+          renderGuestServiceGrid();
+        });
+      });
+    }
+
+    document.getElementById("guestClearServicesBtn").addEventListener("click", () => {
+      guestSelectedIds.clear();
+      renderGuestServiceGrid();
+    });
+
+    function renderDeskServiceGrid() {
+      const grid = document.getElementById("deskServiceGrid");
+      const summaryEl = document.getElementById("deskServiceSummary");
+
+      grid.innerHTML = SERVICES_MENU.map((svc) => {
+        const selected = deskSelectedIds.has(svc.id);
+        return `
+          <button
+            type="button"
+            data-desk-svc-id="${svc.id}"
+            aria-pressed="${selected}"
+            class="px-2.5 py-1.5 rounded-lg border text-xs transition cursor-pointer ${
+              selected
+                ? "bg-espresso text-goldLight border-espresso font-medium"
+                : "bg-cream hover:bg-blush/60 text-espresso border-blush"
+            }"
+          >
+            ${selected ? "✓ " : ""}${escapeHtml(svc.name)} ($${svc.price})
+          </button>
+        `;
+      }).join("");
+
+      const chosen = getSelectedServiceObjects(deskSelectedIds);
+      const estTotal = calculateServicesSubtotal(chosen);
+      summaryEl.textContent = `${chosen.length} service${chosen.length === 1 ? "" : "s"} • Est. ${formatMoney(estTotal)}`;
+
+      grid.querySelectorAll("[data-desk-svc-id]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.dataset.deskSvcId;
+          if (deskSelectedIds.has(id)) deskSelectedIds.delete(id);
+          else deskSelectedIds.add(id);
+          renderDeskServiceGrid();
+        });
+      });
+    }
+
+    // =========================================================================
+    // STORAGE & SYNC LAYER: Firestore + BroadcastChannel / localStorage Fallback
+    // =========================================================================
+    function getPublicEntriesCollection() {
+      return collection(db, "artifacts", appId, "public", "data", "studio_entries");
+    }
+
+    function loadLocalFallback() {
+      try {
+        const raw = localStorage.getItem(LOCAL_FALLBACK_KEY);
+        allEntries = raw ? JSON.parse(raw) : [];
+      } catch {
+        allEntries = [];
+      }
+      sortEntriesInMemory();
+      renderAllViews();
+    }
+
+    function saveLocalFallback() {
+      try {
+        localStorage.setItem(LOCAL_FALLBACK_KEY, JSON.stringify(allEntries));
+        if (syncChannel) syncChannel.postMessage({ type: "SYNC_REFRESH" });
+      } catch (err) {
+        console.error("Local fallback save failed:", err);
+      }
+    }
+
+    if (syncChannel) {
+      syncChannel.onmessage = (event) => {
+        if (!useCloudSync && event.data?.type === "SYNC_REFRESH") {
+          loadLocalFallback();
+        }
+      };
+    }
+
+    window.addEventListener("storage", (e) => {
+      if (!useCloudSync && e.key === LOCAL_FALLBACK_KEY) {
+        loadLocalFallback();
+      }
+    });
+
+    function sortEntriesInMemory() {
+      allEntries.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+    }
+
+    async function initRealtimeSync() {
+      try {
+        if (typeof __firebase_config === "undefined" || !__firebase_config) {
+          throw new Error("No cloud config present; using local/tab sync fallback.");
+        }
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+
+        if (!currentUser) {
+          throw new Error("Authentication returned empty user.");
+        }
+
+        useCloudSync = true;
+        syncDot.className = "w-2 h-2 rounded-full bg-emerald-500";
+        syncText.textContent = "Live Synced";
+
+        onSnapshot(
+          getPublicEntriesCollection(),
+          (snapshot) => {
+            allEntries = snapshot.docs.map((docSnap) => ({
+              id: docSnap.id,
+              ...docSnap.data(),
+            }));
+            sortEntriesInMemory();
+            renderAllViews();
+          },
+          (error) => {
+            console.error("Firestore listener error:", error);
+            useCloudSync = false;
+            syncDot.className = "w-2 h-2 rounded-full bg-amber-500";
+            syncText.textContent = "Device Sync";
+            loadLocalFallback();
+          }
+        );
+      } catch (err) {
+        console.warn("Running in local/tab sync mode:", err.message);
+        useCloudSync = false;
+        syncDot.className = "w-2 h-2 rounded-full bg-amber-500";
+        syncText.textContent = "Device Sync";
+        loadLocalFallback();
+      }
+    }
+
+    async function createStudioEntry(payload) {
+      const record = {
+        ...payload,
+        createdAtMs: Date.now(),
+        createdTimeLabel: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        createdDateStr: getTodayDateString(),
+      };
+
+      if (useCloudSync && currentUser && db) {
+        await addDoc(getPublicEntriesCollection(), record);
+      } else {
+        record.id = `local_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        allEntries.unshift(record);
+        saveLocalFallback();
+        renderAllViews();
+      }
+      return record;
+    }
+
+    async function updateStudioEntry(entryId, updates) {
+      if (useCloudSync && currentUser && db && !String(entryId).startsWith("local_")) {
+        const ref = doc(db, "artifacts", appId, "public", "data", "studio_entries", entryId);
+        await updateDoc(ref, updates);
+      } else {
+        allEntries = allEntries.map((item) =>
+          item.id === entryId ? { ...item, ...updates } : item
+        );
+        saveLocalFallback();
+        renderAllViews();
+      }
+    }
+
+    async function deleteStudioEntry(entryId) {
+      if (useCloudSync && currentUser && db && !String(entryId).startsWith("local_")) {
+        const ref = doc(db, "artifacts", appId, "public", "data", "studio_entries", entryId);
+        await deleteDoc(ref);
+      } else {
+        allEntries = allEntries.filter((item) => item.id !== entryId);
+        saveLocalFallback();
+        renderAllViews();
+      }
+    }
+
+    // =========================================================================
+    // GUEST MODE: Walk-In Check-In & Appointment Request Form
+    // =========================================================================
+    const tabWalkinBtn = document.getElementById("tabWalkinBtn");
+    const tabApptBtn = document.getElementById("tabApptBtn");
+    const apptDateTimeRow = document.getElementById("apptDateTimeRow");
+    const guestSubmitBtn = document.getElementById("guestSubmitBtn");
+
+    function setGuestTabMode(mode) {
+      currentGuestMode = mode;
+      const isAppt = mode === "appointment";
+
+      tabWalkinBtn.className = isAppt
+        ? "mode-tab py-2.5 px-3 rounded-lg text-xs uppercase tracking-widest font-medium text-mink hover:text-espresso transition cursor-pointer"
+        : "mode-tab py-2.5 px-3 rounded-lg text-xs uppercase tracking-widest font-medium bg-rose text-white transition cursor-pointer";
+
+      tabApptBtn.className = isAppt
+        ? "mode-tab py-2.5 px-3 rounded-lg text-xs uppercase tracking-widest font-medium bg-rose text-white transition cursor-pointer"
+        : "mode-tab py-2.5 px-3 rounded-lg text-xs uppercase tracking-widest font-medium text-mink hover:text-espresso transition cursor-pointer";
+
+      apptDateTimeRow.classList.toggle("hidden", !isAppt);
+      apptDateTimeRow.classList.toggle("grid", isAppt);
+      guestApptDateInput.required = isAppt;
+      document.getElementById("guestApptTime").required = isAppt;
+
+      guestSubmitBtn.textContent = isAppt ? "Log Appointment" : "Check In Now";
+    }
+
+    tabWalkinBtn.addEventListener("click", () => setGuestTabMode("walkin"));
+    tabApptBtn.addEventListener("click", () => setGuestTabMode("appointment"));
+
+    document.getElementById("guestCheckinForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const chosenServices = getSelectedServiceObjects(guestSelectedIds);
+      if (chosenServices.length === 0) {
+        showToast("Please tap at least one service before submitting.");
+        return;
+      }
+
+      const nameInput = document.getElementById("guestName");
+      const phoneInput = document.getElementById("guestPhone");
+      const dateInput = document.getElementById("guestApptDate");
+      const timeInput = document.getElementById("guestApptTime");
+      const noteInput = document.getElementById("guestNote");
+
+      const estimatedSubtotal = calculateServicesSubtotal(chosenServices);
+      const serviceSummaryText = chosenServices.map((s) => s.name).join(", ");
+
+      guestSubmitBtn.disabled = true;
+      guestSubmitBtn.textContent = "Sending…";
+
+      try {
+        const entry = await createStudioEntry({
+          type: currentGuestMode,
+          name: nameInput.value.trim(),
+          phone: phoneInput.value.trim(),
+          services: chosenServices,
+          service: serviceSummaryText,
+          apptDate: currentGuestMode === "appointment" ? dateInput.value : "",
+          apptTime: currentGuestMode === "appointment" ? timeInput.value : "",
+          note: noteInput.value.trim(),
+          status: currentGuestMode === "appointment" ? "Scheduled" : "Waiting",
+          amount: estimatedSubtotal,
+          tip: 0,
+          paymentMethod: "Unpaid",
+        });
+
+        const confirmBox = document.getElementById("guestConfirmationBox");
+        const confirmText = document.getElementById("guestConfirmationText");
+        confirmText.textContent =
+          currentGuestMode === "appointment"
+            ? `Thank you, ${entry.name}! Appointment logged for ${serviceSummaryText} on ${entry.apptDate} at ${entry.apptTime}.`
+            : `Welcome, ${entry.name}! Checked in for ${serviceSummaryText} (Est. ${formatMoney(estimatedSubtotal)}).`;
+        confirmBox.classList.remove("hidden");
+
+        e.target.reset();
+        guestSelectedIds.clear();
+        renderGuestServiceGrid();
+        setGuestTabMode(currentGuestMode);
+        showToast(
+          currentGuestMode === "appointment"
+            ? "Appointment logged to studio desk!"
+            : "Walk-in checked in!"
+        );
+      } catch (err) {
+        console.error(err);
+        showToast("Could not submit right now. Please notify the front desk.");
+      } finally {
+        guestSubmitBtn.disabled = false;
+        guestSubmitBtn.textContent =
+          currentGuestMode === "appointment" ? "Log Appointment" : "Check In Now";
+      }
+    });
+
+    document.getElementById("dismissConfirmBtn").addEventListener("click", () => {
+      document.getElementById("guestConfirmationBox").classList.add("hidden");
+    });
+
+    // =========================================================================
+    // RENDERING: Public Lobby Queue + Back Desk Dashboard
+    // =========================================================================
+    function getStatusBadgeClasses(status) {
+      switch (status) {
+        case "Chair Ready":
+          return "bg-emerald-100 text-emerald-800 border-emerald-300";
+        case "Up Next":
+          return "bg-amber-100 text-amber-800 border-amber-300";
+        case "Scheduled":
+          return "bg-sky-100 text-sky-800 border-sky-300";
+        case "Checked Out":
+          return "bg-stone-200 text-stone-700 border-stone-300";
+        default:
+          return "bg-blush text-espresso border-rose/30";
+      }
+    }
+
+    function renderServicePillsHtml(servicesList, compact = false) {
+      if (!servicesList || !servicesList.length) return "";
+      return `
+        <div class="flex flex-wrap gap-1.5 mt-1.5">
+          ${servicesList
+            .map(
+              (svc) => `
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-blush text-[11px] text-espresso">
+                  <span>${escapeHtml(svc.name)}</span>
+                  ${!compact && svc.price ? `<span class="text-mink">$${Number(svc.price)}</span>` : ""}
+                </span>
+              `
+            )
+            .join("")}
+        </div>
+      `;
+    }
+
+    function renderPublicQueue() {
+      const listEl = document.getElementById("publicQueueList");
+      const countPill = document.getElementById("queueCountPill");
+
+      const activeLobby = allEntries.filter(
+        (item) => item.status !== "Checked Out" && item.type === "walkin"
+      );
+
+      countPill.textContent = `${activeLobby.length} Waiting`;
+
+      if (!activeLobby.length) {
+        listEl.innerHTML = `
+          <li class="p-4 rounded-xl bg-cream border border-blush/80 text-sm text-mink font-light text-center">
+            No guests currently waiting. Walk-ins welcome!
+          </li>
+        `;
+        return;
+      }
+
+      const orderedLobby = [...activeLobby].reverse();
+
+      listEl.innerHTML = orderedLobby
+        .map((item, idx) => {
+          const badgeClass = getStatusBadgeClasses(item.status || "Waiting");
+          const parts = (item.name || "Guest").trim().split(/\s+/);
+          const displayName =
+            parts.length > 1 ? `${parts[0]} ${parts[1][0]}.` : parts[0];
+          const servicesList = normalizeEntryServices(item);
+
+          return `
+            <li class="p-3.5 rounded-xl bg-cream border border-blush flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-medium text-rose">#${idx + 1}</span>
+                  <span class="font-medium text-espresso text-sm truncate">${escapeHtml(displayName)}</span>
+                  <span class="text-[11px] text-mink font-light">• ${escapeHtml(item.createdTimeLabel || "")}</span>
+                </div>
+                ${renderServicePillsHtml(servicesList, true)}
+              </div>
+              <span class="px-2.5 py-1 rounded-full border text-[11px] font-medium whitespace-nowrap ${badgeClass}">
+                ${escapeHtml(item.status || "Waiting")}
+              </span>
+            </li>
+          `;
+        })
+        .join("");
+    }
+
+    function renderDeskDashboard() {
+      const todayStr = getTodayDateString();
+      const activeItems = allEntries.filter((e) => e.status !== "Checked Out");
+      const todayAppts = allEntries.filter(
+        (e) => e.type === "appointment" && (e.apptDate === todayStr || e.createdDateStr === todayStr)
+      );
+      const checkedOutToday = allEntries.filter(
+        (e) => e.status === "Checked Out" && e.createdDateStr === todayStr
+      );
+
+      const tipsSum = checkedOutToday.reduce((sum, e) => sum + (Number(e.tip) || 0), 0);
+      const revenueSum = checkedOutToday.reduce(
+        (sum, e) => sum + (Number(e.amount) || 0) + (Number(e.tip) || 0),
+        0
+      );
+
+      document.getElementById("statActiveCount").textContent = String(activeItems.length);
+      document.getElementById("statApptCount").textContent = String(todayAppts.length);
+      document.getElementById("statTipsTotal").textContent = formatMoney(tipsSum);
+      document.getElementById("statRevenueTotal").textContent = formatMoney(revenueSum);
+
+      let filtered = allEntries;
+      if (currentDeskFilter === "active") {
+        filtered = allEntries.filter((e) => e.status !== "Checked Out");
+      } else if (currentDeskFilter === "checkedout") {
+        filtered = allEntries.filter((e) => e.status === "Checked Out");
+      }
+
+      const container = document.getElementById("deskRecordsList");
+      if (!filtered.length) {
+        container.innerHTML = `<p class="text-sm text-mink font-light text-center py-8">No records in this view yet.</p>`;
+        return;
+      }
+
+      container.innerHTML = filtered
+        .map((item) => {
+          const badgeClass = getStatusBadgeClasses(item.status || "Waiting");
+          const total = (Number(item.amount) || 0) + (Number(item.tip) || 0);
+          const typeLabel = item.type === "appointment" ? "Appointment" : "Walk-In";
+          const timeInfo =
+            item.type === "appointment"
+              ? `Scheduled: ${item.apptDate || "TBD"} ${item.apptTime || ""}`
+              : `Checked in: ${item.createdTimeLabel || ""}`;
+          const servicesList = normalizeEntryServices(item);
+
+          return `
+            <div class="p-4 sm:p-5 rounded-2xl bg-cream/70 border border-blush flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-medium text-base text-espresso">${escapeHtml(item.name)}</span>
+                  <span class="px-2 py-0.5 rounded-md bg-white border border-blush text-[11px] uppercase tracking-wider text-mink">${typeLabel}</span>
+                  <span class="px-2.5 py-0.5 rounded-full border text-[11px] font-medium ${badgeClass}">${escapeHtml(item.status || "Waiting")}</span>
+                </div>
+                <p class="text-xs text-mink font-light">
+                  ${item.phone ? `<a href="tel:${escapeHtml(item.phone)}" class="underline hover:text-rose">${escapeHtml(item.phone)}</a> • ` : ""}
+                  ${escapeHtml(timeInfo)}
+                </p>
+                ${renderServicePillsHtml(servicesList, false)}
+                ${item.note ? `<p class="text-xs text-mink italic pt-0.5">Note: "${escapeHtml(item.note)}"</p>` : ""}
+                <p class="text-xs text-espresso pt-1">
+                  Checkout: <strong>${formatMoney(total)}</strong>
+                  <span class="text-mink">(Subtotal ${formatMoney(item.amount)} + Tip ${formatMoney(item.tip)} • ${escapeHtml(item.paymentMethod || "Unpaid")})</span>
+                </p>
+              </div>
+
+              <!-- Staff Action Controls -->
+              <div class="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Update status for ${escapeHtml(item.name)}"
+                  data-status-id="${escapeHtml(item.id)}"
+                  class="desk-status-select px-3 py-2 rounded-xl bg-white border border-blush text-xs font-medium text-espresso cursor-pointer"
+                >
+                  <option value="Waiting" ${item.status === "Waiting" ? "selected" : ""}>Waiting</option>
+                  <option value="Up Next" ${item.status === "Up Next" ? "selected" : ""}>Up Next</option>
+                  <option value="Chair Ready" ${item.status === "Chair Ready" ? "selected" : ""}>Chair Ready</option>
+                  <option value="Scheduled" ${item.status === "Scheduled" ? "selected" : ""}>Scheduled</option>
+                  <option value="Checked Out" ${item.status === "Checked Out" ? "selected" : ""}>Checked Out</option>
+                </select>
+
+                <button
+                  type="button"
+                  data-checkout-id="${escapeHtml(item.id)}"
+                  class="px-3.5 py-2 rounded-xl bg-rose hover:bg-roseDark text-white text-xs uppercase tracking-wider font-medium cursor-pointer"
+                >
+                  Checkout / Pay
+                </button>
+
+                <button
+                  type="button"
+                  data-print-id="${escapeHtml(item.id)}"
+                  class="px-3 py-2 rounded-xl bg-white hover:bg-blush/50 border border-blush text-espresso text-xs uppercase tracking-wider cursor-pointer"
+                >
+                  🖨️ Receipt
+                </button>
+
+                <button
+                  type="button"
+                  data-delete-id="${escapeHtml(item.id)}"
+                  title="Remove entry"
+                  class="px-2.5 py-2 rounded-xl bg-white hover:bg-red-50 border border-blush text-mink hover:text-red-600 text-xs cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+
+      container.querySelectorAll(".desk-status-select").forEach((sel) => {
+        sel.addEventListener("change", async (e) => {
+          const id = e.target.dataset.statusId;
+          const nextStatus = e.target.value;
+          await updateStudioEntry(id, { status: nextStatus });
+          showToast(`Status updated to "${nextStatus}"`);
+        });
+      });
+
+      container.querySelectorAll("[data-checkout-id]").forEach((btn) => {
+        btn.addEventListener("click", () => openCheckoutModal(btn.dataset.checkoutId));
+      });
+
+      container.querySelectorAll("[data-print-id]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const entry = allEntries.find((item) => item.id === btn.dataset.printId);
+          if (entry) printSingleReceipt(entry);
+        });
+      });
+
+      container.querySelectorAll("[data-delete-id]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          await deleteStudioEntry(btn.dataset.deleteId);
+          showToast("Entry removed.");
+        });
+      });
+    }
+
+    function renderAllViews() {
+      renderPublicQueue();
+      if (isDeskUnlocked) {
+        renderDeskDashboard();
+      }
+    }
+
+    // =========================================================================
+    // BACK DESK PIN LOCK / UNLOCK FLOW
+    // =========================================================================
+    const pinModal = document.getElementById("pinModal");
+    const pinInput = document.getElementById("pinInput");
+    const pinErrorMsg = document.getElementById("pinErrorMsg");
+
+    deskModeToggleBtn.addEventListener("click", () => {
+      if (isDeskUnlocked) {
+        const showingDesk = !deskView.classList.contains("hidden");
+        deskView.classList.toggle("hidden", showingDesk);
+        guestView.classList.toggle("hidden", !showingDesk);
+        deskModeToggleBtn.textContent = showingDesk ? "🔓 Desk View" : "👤 Guest View";
+        return;
+      }
+      pinErrorMsg.classList.add("hidden");
+      pinInput.value = "";
+      pinModal.classList.remove("hidden");
+      setTimeout(() => pinInput.focus(), 50);
+    });
+
+    document.getElementById("closePinModalBtn").addEventListener("click", () => {
+      pinModal.classList.add("hidden");
+    });
+
+    document.getElementById("pinForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (pinInput.value.trim() === DESK_PIN) {
+        isDeskUnlocked = true;
+        pinModal.classList.add("hidden");
+        guestView.classList.add("hidden");
+        deskView.classList.remove("hidden");
+        deskModeToggleBtn.textContent = "👤 Guest View";
+        renderDeskDashboard();
+        showToast("Back Desk unlocked.");
+      } else {
+        pinErrorMsg.classList.remove("hidden");
+        pinInput.select();
+      }
+    });
+
+    lockDeskBtn.addEventListener("click", () => {
+      isDeskUnlocked = false;
+      deskView.classList.add("hidden");
+      guestView.classList.remove("hidden");
+      deskModeToggleBtn.textContent = "🔒 Desk Mode";
+      showToast("Desk locked. Guest Mode active.");
+    });
+
+    // Desk filter buttons
+    document.querySelectorAll(".desk-filter-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentDeskFilter = btn.dataset.filter;
+        document.querySelectorAll(".desk-filter-btn").forEach((b) => {
+          const active = b.dataset.filter === currentDeskFilter;
+          b.className = active
+            ? "desk-filter-btn px-3.5 py-2 rounded-lg text-xs uppercase tracking-widest bg-espresso text-cream cursor-pointer"
+            : "desk-filter-btn px-3.5 py-2 rounded-lg text-xs uppercase tracking-widest bg-cream text-mink border border-blush cursor-pointer";
+        });
+        renderDeskDashboard();
+      });
+    });
+
+    // Quick staff add form inside Desk View
+    document.getElementById("deskQuickAddForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const chosenServices = getSelectedServiceObjects(deskSelectedIds);
+      if (chosenServices.length === 0) {
+        showToast("Select at least one service for the staff entry.");
+        return;
+      }
+
+      const type = document.getElementById("deskEntryType").value;
+      const name = document.getElementById("deskClientName").value.trim();
+      const phone = document.getElementById("deskClientPhone").value.trim();
+      const note = document.getElementById("deskClientNote").value.trim();
+      const dt = document.getElementById("deskApptDateTime").value;
+
+      let apptDate = "";
+      let apptTime = "";
+      if (dt && dt.includes("T")) {
+        [apptDate, apptTime] = dt.split("T");
+      }
+
+      const estimatedSubtotal = calculateServicesSubtotal(chosenServices);
+
+      await createStudioEntry({
+        type,
+        name,
+        phone,
+        services: chosenServices,
+        service: chosenServices.map((s) => s.name).join(", "),
+        apptDate,
+        apptTime,
+        note: note || "Logged by front desk",
+        status: type === "appointment" ? "Scheduled" : "Waiting",
+        amount: estimatedSubtotal,
+        tip: 0,
+        paymentMethod: "Unpaid",
+      });
+
+      e.target.reset();
+      deskSelectedIds.clear();
+      renderDeskServiceGrid();
+      showToast(`${name} added (${chosenServices.length} service${chosenServices.length === 1 ? "" : "s"}).`);
+    });
+
+    // =========================================================================
+    // CHECKOUT MODAL & RECEIPT / DAILY SUMMARY PRINTING
+    // =========================================================================
+    const checkoutModal = document.getElementById("checkoutModal");
+    const checkoutAmountInput = document.getElementById("checkoutAmount");
+    const checkoutTipInput = document.getElementById("checkoutTip");
+    const checkoutLiveTotalEl = document.getElementById("checkoutLiveTotal");
+
+    function updateCheckoutLiveTotal() {
+      const amt = parseFloat(checkoutAmountInput.value) || 0;
+      const tip = parseFloat(checkoutTipInput.value) || 0;
+      checkoutLiveTotalEl.textContent = formatMoney(amt + tip);
+    }
+
+    checkoutAmountInput.addEventListener("input", updateCheckoutLiveTotal);
+    checkoutTipInput.addEventListener("input", updateCheckoutLiveTotal);
+
+    function openCheckoutModal(entryId) {
+      const entry = allEntries.find((item) => item.id === entryId);
+      if (!entry) return;
+
+      const servicesList = normalizeEntryServices(entry);
+      const calculatedBase = calculateServicesSubtotal(servicesList);
+      const startingAmount =
+        entry.amount !== undefined && entry.amount !== null && Number(entry.amount) > 0
+          ? Number(entry.amount)
+          : calculatedBase;
+
+      document.getElementById("checkoutDocId").value = entry.id;
+      document.getElementById("checkoutClientBanner").innerHTML = `
+        <div class="font-medium text-espresso">${escapeHtml(entry.name)}${entry.phone ? ` • ${escapeHtml(entry.phone)}` : ""}</div>
+        ${renderServicePillsHtml(servicesList, false)}
+      `;
+
+      checkoutAmountInput.value = startingAmount.toFixed(2);
+      checkoutTipInput.value = entry.tip ? Number(entry.tip).toFixed(2) : "0.00";
+      document.getElementById("checkoutPaymentMethod").value =
+        entry.paymentMethod && entry.paymentMethod !== "Unpaid" ? entry.paymentMethod : "Card";
+      document.getElementById("checkoutStatusSelect").value = "Checked Out";
+      document.getElementById("checkoutNotes").value = entry.note || "";
+
+      updateCheckoutLiveTotal();
+      checkoutModal.classList.remove("hidden");
+    }
+
+    document.getElementById("closeCheckoutModalBtn").addEventListener("click", () => {
+      checkoutModal.classList.add("hidden");
+    });
+
+    async function saveCheckoutRecord(shouldPrintAfter) {
+      const id = document.getElementById("checkoutDocId").value;
+      const amount = parseFloat(checkoutAmountInput.value) || 0;
+      const tip = parseFloat(checkoutTipInput.value) || 0;
+      const paymentMethod = document.getElementById("checkoutPaymentMethod").value;
+      const status = document.getElementById("checkoutStatusSelect").value;
+      const note = document.getElementById("checkoutNotes").value.trim();
+
+      const updates = {
+        amount,
+        tip,
+        paymentMethod,
+        status,
+        note,
+        checkedOutAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      };
+
+      await updateStudioEntry(id, updates);
+      checkoutModal.classList.add("hidden");
+      showToast(`Checkout saved (${formatMoney(amount + tip)} • ${paymentMethod}).`);
+
+      if (shouldPrintAfter) {
+        const updatedEntry = {
+          ...(allEntries.find((item) => item.id === id) || {}),
+          ...updates,
+        };
+        printSingleReceipt(updatedEntry);
+      }
+    }
+
+    document.getElementById("checkoutForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await saveCheckoutRecord(false);
+    });
+
+    document.getElementById("saveAndPrintBtn").addEventListener("click", async () => {
+      await saveCheckoutRecord(true);
+    });
+
+    function printSingleReceipt(entry) {
+      const printSheet = document.getElementById("printSheet");
+      const subtotal = Number(entry.amount) || 0;
+      const tip = Number(entry.tip) || 0;
+      const total = subtotal + tip;
+      const servicesList = normalizeEntryServices(entry);
+
+      const servicesReceiptHtml = servicesList.length
+        ? servicesList
+            .map(
+              (svc) => `
+                <div style="display: flex; justify-content: space-between; margin: 2px 0;">
+                  <span>• ${escapeHtml(svc.name)}</span>
+                  <span>${svc.price ? formatMoney(svc.price) : ""}</span>
+                </div>
+              `
+            )
+            .join("")
+        : `<p style="margin: 3px 0;">${escapeHtml(entry.service || "Salon Service")}</p>`;
+
+      printSheet.innerHTML = `
+        <div style="max-width: 310px; margin: 0 auto; font-size: 12px; line-height: 1.5;">
+          <div style="text-align: center; margin-bottom: 10px;">
+            <strong style="font-size: 18px; letter-spacing: 1px;">NAIL STUDIO</strong><br />
+            <span>4338 Market Street</span><br />
+            <span>Youngstown, OH 44512</span><br />
+            <span>(330) 788-1690</span>
+          </div>
+          <hr style="border: none; border-top: 1px dashed #000; margin: 8px 0;" />
+          <p style="margin: 3px 0;"><strong>Date:</strong> ${escapeHtml(entry.createdDateStr || getTodayDateString())} ${escapeHtml(entry.checkedOutAt || entry.createdTimeLabel || "")}</p>
+          <p style="margin: 3px 0;"><strong>Client:</strong> ${escapeHtml(entry.name || "Guest")}</p>
+          ${entry.phone ? `<p style="margin: 3px 0;"><strong>Phone:</strong> ${escapeHtml(entry.phone)}</p>` : ""}
+          <p style="margin: 3px 0;"><strong>Visit Type:</strong> ${entry.type === "appointment" ? "Appointment" : "Walk-In"}</p>
+          <hr style="border: none; border-top: 1px dashed #000; margin: 8px 0;" />
+          <p style="margin: 0 0 4px;"><strong>Services:</strong></p>
+          ${servicesReceiptHtml}
+          ${entry.note ? `<p style="margin: 6px 0 0;"><strong>Notes:</strong> ${escapeHtml(entry.note)}</p>` : ""}
+          <hr style="border: none; border-top: 1px dashed #000; margin: 8px 0;" />
+          <div style="display: flex; justify-content: space-between;"><span>Service Subtotal:</span><span>${formatMoney(subtotal)}</span></div>
+          <div style="display: flex; justify-content: space-between;"><span>Tip:</span><span>${formatMoney(tip)}</span></div>
+          <div style="display: flex; justify-content: space-between; font-size: 15px; font-weight: bold; margin-top: 6px;">
+            <span>TOTAL:</span><span>${formatMoney(total)}</span>
+          </div>
+          <p style="margin: 6px 0 0;"><strong>Payment Method:</strong> ${escapeHtml(entry.paymentMethod || "Unpaid")}</p>
+          <hr style="border: none; border-top: 1px dashed #000; margin: 10px 0;" />
+          <p style="text-align: center; font-size: 11px;">Thank you for visiting Nail Studio!</p>
+        </div>
+      `;
+
+      window.print();
+    }
+
+    document.getElementById("printDailySummaryBtn").addEventListener("click", () => {
+      const todayStr = getTodayDateString();
+      const todaysPaid = allEntries.filter(
+        (e) => e.status === "Checked Out" && e.createdDateStr === todayStr
+      );
+
+      let cashTotal = 0;
+      let cardTotal = 0;
+      let otherTotal = 0;
+      let tipTotal = 0;
+      let grandTotal = 0;
+
+      todaysPaid.forEach((item) => {
+        const amt = Number(item.amount) || 0;
+        const tip = Number(item.tip) || 0;
+        const rowTotal = amt + tip;
+        tipTotal += tip;
+        grandTotal += rowTotal;
+        if (item.paymentMethod === "Cash") cashTotal += rowTotal;
+        else if (item.paymentMethod === "Card") cardTotal += rowTotal;
+        else otherTotal += rowTotal;
+      });
+
+      const rowsHtml = todaysPaid.length
+        ? todaysPaid
+            .map((item) => {
+              const svcNames = normalizeEntryServices(item)
+                .map((s) => s.name)
+                .join(", ");
+              return `
+                <tr>
+                  <td style="padding: 5px 4px; border-bottom: 1px solid #ddd;">${escapeHtml(item.name)}</td>
+                  <td style="padding: 5px 4px; border-bottom: 1px solid #ddd;">${escapeHtml(svcNames)}</td>
+                  <td style="padding: 5px 4px; border-bottom: 1px solid #ddd;">${escapeHtml(item.paymentMethod || "-")}</td>
+                  <td style="padding: 5px 4px; border-bottom: 1px solid #ddd; text-align: right;">${formatMoney(item.tip)}</td>
+                  <td style="padding: 5px 4px; border-bottom: 1px solid #ddd; text-align: right;">${formatMoney((Number(item.amount) || 0) + (Number(item.tip) || 0))}</td>
+                </tr>
+              `;
+            })
+            .join("")
+        : `<tr><td colspan="5" style="padding: 10px; text-align: center;">No checked-out transactions recorded today.</td></tr>`;
+
+      const printSheet = document.getElementById("printSheet");
+      printSheet.innerHTML = `
+        <div style="max-width: 680px; margin: 0 auto; font-size: 12px;">
+          <h2 style="margin: 0; font-size: 20px;">NAIL STUDIO — DAILY CHECKOUT SUMMARY</h2>
+          <p style="margin: 4px 0 12px;">4338 Market Street, Youngstown, OH 44512 • Date: <strong>${escapeHtml(todayStr)}</strong></p>
+          <table style="width: 100%; border-collapse: collapse; margin-bottom: 14px;">
+            <thead>
+              <tr style="background: #f3f3f3; text-align: left;">
+                <th style="padding: 6px 4px;">Client</th>
+                <th style="padding: 6px 4px;">Services</th>
+                <th style="padding: 6px 4px;">Method</th>
+                <th style="padding: 6px 4px; text-align: right;">Tip</th>
+                <th style="padding: 6px 4px; text-align: right;">Total</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+          <div style="max-width: 260px; margin-left: auto; border-top: 2px solid #000; padding-top: 8px;">
+            <div style="display: flex; justify-content: space-between; margin-bottom: 3px;"><span>Cash Total:</span><span>${formatMoney(cashTotal)}</span></div>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 3px;"><span>Card Total:</span><span>${formatMoney(cardTotal)}</span></div>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 3px;"><span>Other Total:</span><span>${formatMoney(otherTotal)}</span></div>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 3px;"><span>Total Tips:</span><span>${formatMoney(tipTotal)}</span></div>
+            <div style="display: flex; justify-content: space-between; font-size: 15px; font-weight: bold; margin-top: 6px;">
+              <span>GRAND TOTAL:</span><span>${formatMoney(grandTotal)}</span>
+            </div>
+          </div>
+        </div>
+      `;
+
+      window.print();
+    });
+
+    // Render multi-service grids and boot real-time sync on load
+    renderGuestServiceGrid();
+    renderDeskServiceGrid();
+    initRealtimeSync();
+  </script>
+</body>
+</html>
