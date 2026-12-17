@@ -678,7 +678,7 @@
         <div class="card">
           <div class="card__header">
             <h1 class="card__title">Walk-In Check-In</h1>
-            <span class="card__meta">Mon–Sat 10am–5:30pm</span>
+            <span class="card__meta">Tue–Fri 10am–5:30pm · Sat 8am–12pm · Closed Sun–Mon</span>
           </div>
 
           <form id="guestForm" onsubmit="handleGuestSubmit(event)">
@@ -864,11 +864,21 @@
 
   </main>
 
+  <!-- iPad sign-in (once per device) -->
+  <div id="staffLogin" style="display:none; position:fixed; inset:0; z-index:9999; background:#fdf8f4; align-items:center; justify-content:center;">
+    <form onsubmit="signInDevice(event)" style="width:min(90vw,360px);">
+      <h2 class="card__title">Staff sign-in</h2>
+      <div class="field"><label for="staffEmail">Email</label><input type="email" id="staffEmail" required></div>
+      <div class="field"><label for="staffPass">Password</label><input type="password" id="staffPass" required></div>
+      <button type="submit" class="btn btn--primary">Sign in this iPad</button>
+    </form>
+  </div>
+
   <!-- PIN MODAL -->
   <div class="modal-backdrop" id="pinModal">
     <div class="modal">
       <h3 class="modal__title">Back Desk PIN</h3>
-      <p class="card__meta" style="margin-bottom:0.85rem;">Enter the front-desk PIN to manage queue status, payments, and receipts (default: <code>1234</code>).</p>
+      <p class="card__meta" style="margin-bottom:0.85rem;">Enter the front-desk PIN to manage queue status, payments, and receipts.</p>
       <form onsubmit="verifyDeskPin(event)">
         <div class="field">
           <label for="pinInput">4-Digit PIN</label>
@@ -922,7 +932,7 @@
   <div class="toast" id="toast"></div>
 
   <script>
-    const DESK_PIN = '1234';
+    const DESK_PIN = '2301';
     const STORAGE_KEY = 'nail_studio_kiosk_v2';
     const ARCHIVE_KEY = 'nail_studio_kiosk_archive_v2';
     const CHANNEL_NAME = 'nail_studio_sync_channel_v2';
@@ -1848,6 +1858,11 @@
       }
       try {
         supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        if (!session) {
+          document.getElementById('staffLogin').style.display = 'flex';
+          return;
+        }
         setSyncStatus('Connecting...');
         await pullStateFromSupabase(false);
 
@@ -1893,6 +1908,17 @@
       } catch (err) {
         setSyncStatus('Offline (Local)');
       }
+    }
+
+    async function signInDevice(e) {
+      e.preventDefault();
+      const { error } = await supabaseClient.auth.signInWithPassword({
+        email: document.getElementById('staffEmail').value.trim(),
+        password: document.getElementById('staffPass').value
+      });
+      if (error) { showToast('Sign-in failed'); return; }
+      document.getElementById('staffLogin').style.display = 'none';
+      initSupabaseSync();
     }
 
     // Initialize
