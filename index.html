@@ -543,8 +543,7 @@
       .field input,
       .field select,
       .field textarea,
-      #archiveSearchInput,
-      #apptListTechFilter {
+      #archiveSearchInput {
         font-size: 16px !important;
         min-height: 44px;
       }
@@ -815,7 +814,7 @@
 
       <div class="card" style="margin-top: 1.25rem;" id="deskArchiveCalPanel">
         <div class="card__header">
-          <h2 class="card__title">Desk Calendar: Who Techs Took &amp; Upcoming</h2>
+          <h2 class="card__title">Desk Calendar: Who Techs Took</h2>
           <span class="card__meta" id="calSelectedDateLabel"></span>
         </div>
 
@@ -846,71 +845,10 @@
             </div>
             <div class="list-stack" id="calTakenList" style="margin-bottom:1.25rem;"></div>
 
-            <div class="card__header">
-              <h3 class="card__title" style="font-size:1.3rem;">Upcoming Appointments on Selected Date</h3>
-              <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
-                <select id="apptListTechFilter" onchange="renderCalendarView()" aria-label="Filter upcoming appointments by technician" style="padding:0.35rem 0.6rem; border:1px solid #e3c8be; border-radius:6px; background:var(--cream); font-size:0.82rem; color:var(--espresso);">
-                  <option value="ALL">All Technicians</option>
-                  <option value="Any Available">Any Available</option>
-                  <option value="Lyna">Lyna</option>
-                  <option value="Jimmy">Jimmy</option>
-                  <option value="Tiffany">Tiffany</option>
-                  <option value="Priscilla">Priscilla</option>
-                </select>
-                <span class="card__meta" id="calApptCount">0 upcoming</span>
-              </div>
-            </div>
-            <div class="list-stack" id="calApptList"></div>
           </div>
 
           <div>
             <div class="card__header">
-              <h3 class="card__title" style="font-size:1.3rem;">Schedule Upcoming Appointment</h3>
-              <span class="card__meta">Back Desk Only</span>
-            </div>
-            <form id="upcomingApptForm" onsubmit="handleAddUpcomingAppt(event)">
-              <div class="form-grid">
-                <div class="field">
-                  <label for="apptClientName">Client Name *</label>
-                  <input type="text" id="apptClientName" required placeholder="e.g., Sofia M." />
-                </div>
-                <div class="field">
-                  <label for="apptClientPhone">Phone Number</label>
-                  <input type="tel" id="apptClientPhone" placeholder="(330) 555-0188" />
-                </div>
-              </div>
-              <div class="field">
-                <label for="apptDate">Date *</label>
-                <input type="date" id="apptDate" required />
-              </div>
-              <div class="form-grid">
-                <div class="field">
-                  <label for="apptStartTime">Start Time *</label>
-                  <input type="time" id="apptStartTime" required />
-                </div>
-                <div class="field">
-                  <label for="apptEndTime">End Time *</label>
-                  <input type="time" id="apptEndTime" required />
-                </div>
-              </div>
-              <div class="field">
-                <label for="apptTech">Nail Tech</label>
-                <select id="apptTech">
-                  <option value="Any Available">Any Available</option>
-                  <option value="Lyna">Lyna</option>
-                  <option value="Jimmy">Jimmy</option>
-                  <option value="Tiffany">Tiffany</option>
-                  <option value="Priscilla">Priscilla</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="apptServicesText">Services / Notes</label>
-                <input type="text" id="apptServicesText" placeholder="e.g., Gel Fullset + Classic Pedicure" />
-              </div>
-              <button type="submit" class="btn btn--primary">Save Upcoming Appointment</button>
-            </form>
-
-            <div class="card__header" style="margin-top:1.5rem;">
               <h3 class="card__title" style="font-size:1.3rem;">Archived Completed Clients</h3>
               <div style="display:flex; gap:0.4rem; align-items:center; flex-wrap:wrap;">
                 <input type="search" id="archiveSearchInput" oninput="renderArchive()" placeholder="Search name or tech..." style="padding:0.35rem 0.6rem; border:1px solid #e3c8be; border-radius:6px; font-size:0.82rem;" />
@@ -987,7 +925,6 @@
     const DESK_PIN = '1234';
     const STORAGE_KEY = 'nail_studio_kiosk_v2';
     const ARCHIVE_KEY = 'nail_studio_kiosk_archive_v2';
-    const APPTS_KEY = 'nail_studio_upcoming_appts_v1';
     const CHANNEL_NAME = 'nail_studio_sync_channel_v2';
     const SHEETS_SYNC_URL = ''; // Optional Google Apps Script /exec URL
 
@@ -1036,7 +973,6 @@
         if (event.data && event.data.type === 'STATE_UPDATED') {
           const todayStr = new Date().toISOString().slice(0, 10);
     if (document.getElementById('calendarDateInput')) document.getElementById('calendarDateInput').value = todayStr;
-    if (document.getElementById('apptDate')) document.getElementById('apptDate').value = todayStr;
     renderAll();
           showToast('Queue & logs synced across tabs');
         }
@@ -1496,108 +1432,11 @@
       return loadEntries().find(item => item.id === id) || loadArchive().find(item => item.id === id);
     }
 
-    function loadUpcomingAppts() {
-      try {
-        const raw = localStorage.getItem(APPTS_KEY);
-        return raw ? JSON.parse(raw) : [];
-      } catch (e) {
-        return [];
-      }
-    }
-
-    function saveUpcomingAppts(appts) {
-      localStorage.setItem(APPTS_KEY, JSON.stringify(appts));
-      if (channel) {
-        channel.postMessage({ type: 'STATE_UPDATED' });
-      }
-      renderCalendarView();
-      if (!isRemoteSyncing) pushStateToSupabase();
-    }
-
-    function formatTimeRange(appt) {
-      if (appt.startTime && appt.endTime) return `${appt.startTime} - ${appt.endTime}`;
-      if (appt.startTime) return appt.startTime;
-      return appt.time || '';
-    }
-
-    function handleAddUpcomingAppt(e) {
-      e.preventDefault();
-      const name = document.getElementById('apptClientName').value.trim();
-      const phone = document.getElementById('apptClientPhone').value.trim();
-      const date = document.getElementById('apptDate').value;
-      const startTime = document.getElementById('apptStartTime').value;
-      const endTime = document.getElementById('apptEndTime').value;
-      const tech = document.getElementById('apptTech').value;
-      const servicesText = document.getElementById('apptServicesText').value.trim();
-
-      if (!name || !date || !startTime || !endTime) return;
-      if (endTime <= startTime) {
-        showToast('End time must be after start time');
-        return;
-      }
-
-      const timeRange = `${startTime} - ${endTime}`;
-      const appt = {
-        id: 'appt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-        name,
-        phone,
-        date,
-        time: timeRange,
-        startTime,
-        endTime,
-        tech,
-        servicesText: servicesText || 'Appointment Service'
-      };
-
-      const appts = [...loadUpcomingAppts(), appt].sort((a, b) =>
-        (a.date + ' ' + a.time).localeCompare(b.date + ' ' + b.time)
-      );
-      saveUpcomingAppts(appts);
-      document.getElementById('calendarDateInput').value = date;
-      document.getElementById('upcomingApptForm').reset();
-      document.getElementById('apptDate').value = date;
-      showToast('Upcoming appointment added');
-    }
-
-    function deleteUpcomingAppt(id) {
-      const remaining = loadUpcomingAppts().filter(a => a.id !== id);
-      saveUpcomingAppts(remaining);
-      showToast('Removed appointment');
-    }
-
-    function moveApptToQueue(id) {
-      const appts = loadUpcomingAppts();
-      const target = appts.find(a => a.id === id);
-      if (!target) return;
-
-      const newEntry = {
-        id: 'chk_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-        name: target.name,
-        phone: target.phone || '',
-        preferredTech: target.tech || 'Any Available',
-        assignedTech: target.tech && target.tech !== 'Any Available' ? target.tech : '',
-        services: [{ name: target.servicesText || 'Appointment', price: 0 }],
-        estimatedTotal: 0,
-        note: `Appt ${target.date} ${formatTimeRange(target)}`,
-        status: 'Waiting',
-        checkedInAt: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
-        entryDate: new Date().toISOString().slice(0, 10),
-        paidAmount: 0,
-        tipAmount: 0,
-        paymentMethod: ''
-      };
-
-      saveEntries([...loadEntries(), newEntry]);
-      saveUpcomingAppts(appts.filter(a => a.id !== id));
-      showToast(`${target.name} moved to active queue`);
-    }
-
     function renderCalendarView() {
       const dateInput = document.getElementById('calendarDateInput');
       const techFilterEl = document.getElementById('calendarTechFilter');
       const gridEl = document.getElementById('calendarMonthGrid');
       const takenListEl = document.getElementById('calTakenList');
-      const apptListEl = document.getElementById('calApptList');
       const labelEl = document.getElementById('calSelectedDateLabel');
       if (!dateInput || !gridEl) return;
 
@@ -1609,9 +1448,8 @@
       if (labelEl) labelEl.textContent = `Viewing ${selectedDate}`;
 
       const allRecords = [...loadEntries(), ...loadArchive()];
-      const allAppts = loadUpcomingAppts();
 
-      // Render fixed Mon-Sat week selector strip without changing date/day format
+      // Render fixed Mon-Sat week selector strip
       const baseDate = new Date(selectedDate + 'T12:00:00');
       const jsDay = baseDate.getDay(); // 0=Sun..6=Sat
       const diffToMon = jsDay === 0 ? -6 : 1 - jsDay;
@@ -1629,7 +1467,6 @@
         const iso = `${yyyy}-${mm}-${dd}`;
         const formattedShort = `${mm}/${dd}`;
         const dayCount = allRecords.filter(r => (r.entryDate || todayIso) === iso).length;
-        const apptCount = allAppts.filter(a => a.date === iso).length;
         const isSel = iso === selectedDate;
         stripHtml += `
           <button type="button" onclick="document.getElementById('calendarDateInput').value='${iso}'; renderCalendarView();"
@@ -1638,7 +1475,7 @@
                    cursor:pointer; text-align:center; font-size:0.75rem;">
             <div>${monSatLabels[i]}</div>
             <strong>${formattedShort}</strong>
-            <div style="font-size:0.68rem; opacity:0.85;">${dayCount} taken • ${apptCount} appt</div>
+            <div style="font-size:0.68rem; opacity:0.85;">${dayCount} taken</div>
           </button>
         `;
       }
@@ -1674,34 +1511,6 @@
             </div>
           `;
         }).join('');
-      }
-
-      // Upcoming appointments on selected date
-      const apptDropdownVal = document.getElementById('apptListTechFilter')?.value || 'ALL';
-      const apptsForDay = allAppts.filter(a => {
-        if (a.date !== selectedDate) return false;
-        if (selectedTech !== 'ALL' && a.tech !== selectedTech) return false;
-        if (apptDropdownVal !== 'ALL' && (a.tech || 'Any Available') !== apptDropdownVal) return false;
-        return true;
-      });
-
-      document.getElementById('calApptCount').textContent = `${apptsForDay.length} upcoming`;
-      if (!apptsForDay.length) {
-        apptListEl.innerHTML = `<p class="card__meta">No upcoming appointments scheduled for ${escapeHtml(selectedDate)}.</p>`;
-      } else {
-        apptListEl.innerHTML = apptsForDay.map(a => `
-          <div class="queue-item queue-item--next">
-            <div class="queue-item__top">
-              <span class="queue-item__name">${escapeHtml(formatTimeRange(a))} • ${escapeHtml(a.name)}</span>
-              <span class="tech-tag">Tech: ${escapeHtml(a.tech || 'Any Available')}</span>
-            </div>
-            <div class="queue-item__meta">${escapeHtml(a.servicesText)}${a.phone ? ` • ${escapeHtml(a.phone)}` : ''}</div>
-            <div class="queue-item__actions">
-              <button type="button" class="btn btn--dark btn--sm" onclick="moveApptToQueue('${a.id}')">Check In Now</button>
-              <button type="button" class="btn btn--secondary btn--sm" onclick="deleteUpcomingAppt('${a.id}')">Remove</button>
-            </div>
-          </div>
-        `).join('');
       }
     }
 
@@ -1957,9 +1766,6 @@
         if (Array.isArray(row.archive)) {
           localStorage.setItem(ARCHIVE_KEY, JSON.stringify(row.archive));
         }
-        if (Array.isArray(row.appts)) {
-          localStorage.setItem(APPTS_KEY, JSON.stringify(row.appts));
-        }
         renderAll();
       } finally {
         isRemoteSyncing = false;
@@ -1969,11 +1775,10 @@
     let lastKnownUpdatedAt = '';
     let supabasePollTimer = null;
 
-    function serializeStateSnapshot(entries, archive, appts) {
+    function serializeStateSnapshot(entries, archive) {
       return JSON.stringify({
         entries: entries || [],
-        archive: archive || [],
-        appts: appts || []
+        archive: archive || []
       });
     }
 
@@ -1991,8 +1796,8 @@
           return;
         }
         if (data) {
-          const localSnap = serializeStateSnapshot(loadEntries(), loadArchive(), loadUpcomingAppts());
-          const remoteSnap = serializeStateSnapshot(data.entries, data.archive, data.appts);
+          const localSnap = serializeStateSnapshot(loadEntries(), loadArchive());
+          const remoteSnap = serializeStateSnapshot(data.entries, data.archive);
           const changed = remoteSnap !== localSnap;
           lastKnownUpdatedAt = data.updated_at || lastKnownUpdatedAt;
           if (changed) {
@@ -2018,7 +1823,7 @@
           id: SUPABASE_ROW_ID,
           entries: loadEntries(),
           archive: loadArchive(),
-          appts: loadUpcomingAppts(),
+          appts: [],
           updated_at: nowIso
         };
         const { error } = await supabaseClient
@@ -2053,8 +1858,8 @@
             { event: '*', schema: 'public', table: SUPABASE_TABLE, filter: 'id=eq.' + SUPABASE_ROW_ID },
             (payload) => {
               if (payload.new) {
-                const localSnap = serializeStateSnapshot(loadEntries(), loadArchive(), loadUpcomingAppts());
-                const remoteSnap = serializeStateSnapshot(payload.new.entries, payload.new.archive, payload.new.appts);
+                const localSnap = serializeStateSnapshot(loadEntries(), loadArchive());
+                const remoteSnap = serializeStateSnapshot(payload.new.entries, payload.new.archive);
                 lastKnownUpdatedAt = payload.new.updated_at || lastKnownUpdatedAt;
                 applyRemoteState(payload.new);
                 setSyncStatus('Cloud Synced');
@@ -2093,7 +1898,6 @@
     // Initialize
     const initToday = new Date().toISOString().slice(0, 10);
     if (document.getElementById('calendarDateInput')) document.getElementById('calendarDateInput').value = initToday;
-    if (document.getElementById('apptDate')) document.getElementById('apptDate').value = initToday;
     renderTechPills('guestTechPills', false);
     renderTechPills('deskTechPills', true);
     renderServicePills('guestServicePills', false);
