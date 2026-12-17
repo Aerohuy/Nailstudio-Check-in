@@ -528,7 +528,6 @@
     <nav class="nav-group">
       <button type="button" class="nav-btn active" id="tabGuest" onclick="switchToGuest()">Front iPad Check-In</button>
       <button type="button" class="nav-btn nav-btn--gold" id="tabDesk" onclick="requestDeskAccess()">🔒 Back Desk</button>
-      <button type="button" class="nav-btn" id="tabFiles" onclick="switchToFiles()">Code &amp; Sync</button>
       <span class="sync-pill" title="Live cross-tab & optional Google Sheets sync">
         <span class="sync-dot"></span>
         <span id="syncStatusText">Live Sync Ready</span>
@@ -788,24 +787,6 @@
       </div>
     </section>
 
-    <!-- CODE & SYNC FILES VIEW -->
-    <section id="viewFiles" class="view">
-      <div class="card">
-        <div class="card__header">
-          <h2 class="card__title">Separate Files &amp; Optional Google Sheets Sync</h2>
-          <button type="button" class="btn btn--dark btn--sm" onclick="copyActiveCode()">Copy Current Snippet</button>
-        </div>
-        <p class="card__meta" style="margin-bottom:0.9rem;">
-          This <code>index.html</code> works locally out of the box and supports <strong>real-time multi-device sync via Supabase</strong> (Front iPad, Back Desk, and your phone from anywhere).
-          Paste your Supabase Project URL and anon key into <code>SUPABASE_URL</code> and <code>SUPABASE_ANON_KEY</code> near the top of the <code>&lt;script&gt;</code>, and run the SQL snippet below once in Supabase.
-        </p>
-        <div class="code-tabs">
-          <button type="button" class="nav-btn active" style="color:var(--white)" id="codeTabAppsScript" onclick="selectCodeTab('appsscript')">Supabase SQL Setup</button>
-          <button type="button" class="nav-btn" style="color:var(--espresso); background:var(--cream)" id="codeTabManifest" onclick="selectCodeTab('readme')">iPad Kiosk Setup Notes</button>
-        </div>
-        <pre class="code-box" id="codeViewer"></pre>
-      </div>
-    </section>
   </main>
 
   <!-- PIN MODAL -->
@@ -1049,11 +1030,11 @@
 
     // Navigation & PIN
     function setActiveNav(tabId) {
-      ['tabGuest', 'tabDesk', 'tabArchiveCal', 'tabFiles'].forEach(id => {
+      ['tabGuest', 'tabDesk', 'tabArchiveCal'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.classList.toggle('active', id === tabId);
       });
-      ['viewGuest', 'viewDesk', 'viewArchiveCal', 'viewFiles'].forEach(id => {
+      ['viewGuest', 'viewDesk', 'viewArchiveCal'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.classList.remove('active');
       });
@@ -1123,12 +1104,6 @@
       const url = new URL(window.location.href);
       url.searchParams.set('v', Date.now().toString());
       window.location.replace(url.toString());
-    }
-
-    function switchToFiles() {
-      setActiveNav('tabFiles');
-      document.getElementById('viewFiles').classList.add('active');
-      renderCodeViewer();
     }
 
     // Form Submissions
@@ -1976,54 +1951,6 @@
       } catch (err) {
         setSyncStatus('Offline (Local)');
       }
-    }
-
-    const SNIPPETS = {
-      appsscript: `-- Run this once in Supabase -> SQL Editor -> New query
-create table if not exists public.nail_studio_state (
-  id text primary key,
-  entries jsonb not null default '[]'::jsonb,
-  archive jsonb not null default '[]'::jsonb,
-  appts jsonb not null default '[]'::jsonb,
-  updated_at timestamptz not null default now()
-);
-
--- Seed the single shared row
-insert into public.nail_studio_state (id, entries, archive, appts)
-values ('main', '[]'::jsonb, '[]'::jsonb, '[]'::jsonb)
-on conflict (id) do nothing;
-
--- Enable Realtime updates for all devices
-alter publication supabase_realtime add table public.nail_studio_state;
-
--- Allow read/write with the anon key (for quick kiosk setup)
-alter table public.nail_studio_state enable row level security;
-drop policy if exists "kiosk_read_write" on public.nail_studio_state;
-create policy "kiosk_read_write" on public.nail_studio_state
-  for all using (true) with check (true);`,
-      readme: `Multi-Device Setup (Front iPad + Back Desk + Phone Anywhere):
-1. Create a free project at supabase.com.
-2. Open SQL Editor and run the "Supabase SQL Setup" tab snippet.
-3. Go to Project Settings -> API and copy your Project URL and anon public key.
-4. Paste them into SUPABASE_URL and SUPABASE_ANON_KEY inside index.html.
-5. Re-upload index.html to your host (e.g., GitHub Pages).
-6. Open the same URL on your Front iPad, Back Desk, and phone—changes sync live!`
-    };
-
-    function selectCodeTab(tab) {
-      currentCodeTab = tab;
-      document.getElementById('codeTabAppsScript').classList.toggle('active', tab === 'appsscript');
-      document.getElementById('codeTabManifest').classList.toggle('active', tab === 'readme');
-      renderCodeViewer();
-    }
-
-    function renderCodeViewer() {
-      document.getElementById('codeViewer').textContent = SNIPPETS[currentCodeTab] || '';
-    }
-
-    function copyActiveCode() {
-      const text = SNIPPETS[currentCodeTab] || '';
-      navigator.clipboard?.writeText(text).then(() => showToast('Copied snippet to clipboard'));
     }
 
     // Initialize
